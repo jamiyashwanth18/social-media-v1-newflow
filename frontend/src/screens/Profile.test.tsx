@@ -71,6 +71,37 @@ describe("Profile screen", () => {
     ).toBeInTheDocument();
   });
 
+  it("[AC-013] shows the follower and following counts from the profile endpoint", async () => {
+    vi.mocked(api.GET).mockImplementation((path) => {
+      if (path === "/users/{username}")
+        return Promise.resolve(apiOk({ ...PROFILE, followersCount: 3, followingCount: 2 }));
+      return Promise.resolve(apiOk({ items: [], page: 1, hasMore: false }));
+    });
+
+    renderScreen();
+
+    expect(await screen.findByTestId("followers-count")).toHaveTextContent("3 followers");
+    expect(screen.getByTestId("following-count")).toHaveTextContent("2 following");
+  });
+
+  it("[AC-014] reflects updated follower and following counts after a reload", async () => {
+    let counts = { followersCount: 3, followingCount: 2 };
+    vi.mocked(api.GET).mockImplementation((path) => {
+      if (path === "/users/{username}") return Promise.resolve(apiOk({ ...PROFILE, ...counts }));
+      return Promise.resolve(apiOk({ items: [], page: 1, hasMore: false }));
+    });
+
+    const { unmount } = renderScreen();
+    expect(await screen.findByTestId("followers-count")).toHaveTextContent("3 followers");
+    expect(screen.getByTestId("following-count")).toHaveTextContent("2 following");
+    unmount();
+
+    counts = { followersCount: 4, followingCount: 1 };
+    renderScreen();
+    expect(await screen.findByTestId("followers-count")).toHaveTextContent("4 followers");
+    expect(screen.getByTestId("following-count")).toHaveTextContent("1 following");
+  });
+
   it("[AC-012] shows the same public profile when the visitor is signed out", async () => {
     clearSessionToken();
     vi.mocked(api.GET).mockImplementation((path) => {

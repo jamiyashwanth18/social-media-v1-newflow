@@ -237,6 +237,9 @@ export default function Screen() {
               <p data-testid="followers-count" className="mt-1 text-sm">
                 {profile.followersCount} followers
               </p>
+              <p data-testid="following-count" className="mt-1 text-sm">
+                {profile.followingCount} following
+              </p>
             </div>
             {isOwnProfile && !editing ? (
               <Button variant="secondary" data-testid="edit-profile-btn" onClick={startEditing}>

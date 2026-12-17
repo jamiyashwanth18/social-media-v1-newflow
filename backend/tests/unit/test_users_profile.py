@@ -8,13 +8,14 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth import USER_ROLE, hash_password
 from app.errors import USER_NOT_FOUND
-from app.models import Post, User
+from app.models import Follow, Post, User
 from app.routers.account import update_profile
-from app.routers.users import get_profile, get_profile_posts
+from app.routers.users import follow_user, get_profile, get_profile_posts
 from app.schemas import ProfileUpdateRequest
 
 
@@ -93,6 +94,64 @@ def test_ac011_excludes_removed_posts(db_session: Session) -> None:
     response = get_profile_posts(user.username, db_session, page=1)
 
     assert [item.id for item in response.items] == [kept.id]
+
+
+def test_ac013_shows_follower_count_of_three_and_following_count_of_two(
+    db_session: Session,
+) -> None:
+    member = _make_user(db_session, username="nina_dev")
+    followers = [_make_user(db_session) for _ in range(3)]
+    followed = [_make_user(db_session) for _ in range(2)]
+    for other in followers:
+        follow_user(member.id, other, db_session)
+    for other in followed:
+        follow_user(other.id, member, db_session)
+
+    response = get_profile(member.username, db_session)
+
+    assert response.followers_count == 3
+    assert response.following_count == 2
+
+
+def test_ac013_shows_zero_counts_with_no_relationships(db_session: Session) -> None:
+    member = _make_user(db_session, username="zara_q")
+
+    response = get_profile(member.username, db_session)
+
+    assert response.followers_count == 0
+    assert response.following_count == 0
+
+
+def test_ac014_follower_count_reflects_a_new_follow_on_reload(db_session: Session) -> None:
+    member = _make_user(db_session, username="reload_target")
+    other = _make_user(db_session, username="reload_follower")
+
+    before = get_profile(member.username, db_session)
+    assert before.followers_count == 0
+
+    follow_user(member.id, other, db_session)
+
+    after = get_profile(member.username, db_session)
+    assert after.followers_count == 1
+
+
+def test_ac014_counts_are_recomputed_from_current_follow_rows(db_session: Session) -> None:
+    member = _make_user(db_session, username="reload_target2")
+    other = _make_user(db_session, username="reload_follower2")
+    follow = follow_user(member.id, other, db_session)
+    assert get_profile(member.username, db_session).followers_count == 1
+
+    # Simulate an unfollow by removing the row directly: the profile recomputes from
+    # the follows table rather than from any stored/cached count.
+    row = db_session.scalars(
+        select(Follow).where(Follow.follower_id == other.id, Follow.followed_id == member.id)
+    ).first()
+    db_session.delete(row)
+    db_session.flush()
+
+    after = get_profile(member.username, db_session)
+    assert after.followers_count == 0
+    assert follow.followed_user_id == member.id
 
 
 def test_ac012_profile_endpoints_need_no_sign_in() -> None:

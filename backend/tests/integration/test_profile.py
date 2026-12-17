@@ -195,3 +195,116 @@ def test_tc026_reject_a_bio_that_is_longer_than_the_allowed_length(client: TestC
     profile = client.get("/users/jordan_lee")
     assert profile.status_code == 200, profile.text
     assert profile.json()["bio"] == "Loves cycling and open source."
+
+
+# US-005: see follower and following counts on a profile (AC-013, AC-014).
+#
+# These tests make their own members through `/auth/register` (the contract's only way
+# to create one, and the only way to get a session token for each), then build the
+# follower/following relationships through `POST /users/{id}/follow` (US-011's
+# endpoint), since this story's contract only reads the counts, never writes them.
+# `GET /users/{username}` is then read back to check the counts it reports.
+
+
+def _register_and_login(
+    client: TestClient, *, username: str, display_name: str, bio: str
+) -> tuple[dict, str]:
+    """Registers a member and returns their user record and session token, without
+    leaving the client signed in as them."""
+    suffix = uuid4().hex[:8]
+    response = client.post(
+        "/auth/register",
+        json={
+            "email": f"{username}-{suffix}@example.com",
+            "username": username,
+            "displayName": display_name,
+            "bio": bio,
+            "password": strong_password(),
+        },
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    return body["user"], body["token"]
+
+
+def _seed_nina_with_relationships(client: TestClient) -> dict:
+    """Registers nina_dev, has leo_k, ana_p and tom_r follow her, and has her follow
+    ivy_s and carl_w, per TC-045's preconditions. Returns nina's user record, and
+    leaves the client signed out."""
+    nina, nina_token = _register_and_login(
+        client,
+        username="nina_dev",
+        display_name="Nina Dev",
+        bio="Open source maintainer.",
+    )
+    nina_id = nina["id"]
+
+    for username, display_name in (
+        ("leo_k", "Leo K"),
+        ("ana_p", "Ana P"),
+        ("tom_r", "Tom R"),
+    ):
+        _, follower_token = _register_and_login(
+            client, username=username, display_name=display_name, bio="Member."
+        )
+        client.headers["Authorization"] = f"Bearer {follower_token}"
+        follow = client.post(f"/users/{nina_id}/follow")
+        assert follow.status_code == 201, follow.text
+
+    followed_ids = []
+    for username, display_name in (("ivy_s", "Ivy S"), ("carl_w", "Carl W")):
+        followed, _ = _register_and_login(
+            client, username=username, display_name=display_name, bio="Member."
+        )
+        followed_ids.append(followed["id"])
+
+    client.headers["Authorization"] = f"Bearer {nina_token}"
+    for followed_id in followed_ids:
+        follow = client.post(f"/users/{followed_id}/follow")
+        assert follow.status_code == 201, follow.text
+
+    del client.headers["Authorization"]
+    return nina
+
+
+def test_tc045_profile_shows_correct_follower_and_following_counts(
+    client: TestClient,
+) -> None:
+    _seed_nina_with_relationships(client)
+
+    response = client.get("/users/nina_dev")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["username"] == "nina_dev"
+    assert body["followersCount"] == 3
+    assert body["followingCount"] == 2
+
+
+def test_tc046_profile_shows_zero_counts_when_there_are_no_relationships(
+    client: TestClient,
+) -> None:
+    _register_and_login(client, username="zara_q", display_name="Zara Q", bio="New member.")
+
+    response = client.get("/users/zara_q")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["followersCount"] == 0
+    assert body["followingCount"] == 0
+
+
+def test_tc048_follower_count_increases_after_a_follow_and_reload(
+    client: TestClient, auth_client: TestClient
+) -> None:
+    nina = _seed_nina_with_relationships(client)
+    nina_id = nina["id"]
+
+    baseline = client.get("/users/nina_dev")
+    assert baseline.status_code == 200, baseline.text
+    assert baseline.json()["followersCount"] == 3
+
+    follow = auth_client.post(f"/users/{nina_id}/follow")
+    assert follow.status_code == 201, follow.text
+
+    after = client.get("/users/nina_dev")
+    assert after.status_code == 200, after.text
+    assert after.json()["followersCount"] == 4
