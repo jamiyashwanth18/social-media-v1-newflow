@@ -78,7 +78,7 @@ def test_tc008_sign_in_with_correct_email_and_password_succeeds(
 
     assert login.status_code == 200, login.text
     body = login.json()
-    assert body["email"] == "mina@example.com"
+    assert body["user"]["email"] == "mina@example.com"
     tok = body["token"]
     assert tok
 
