@@ -13,21 +13,25 @@
 | POST | /auth/register | register | `backend/app/routers/auth.py:34` | — |
 | GET | /feed/explore | get_explore_feed | `backend/app/routers/feed.py:50` | — |
 | GET | /feed/home | get_home_feed | `backend/app/routers/feed.py:21` | — |
-| GET | /health | health | `backend/app/main.py:101` | Liveness probe, and the only route here that is not a stub. |
-| POST | /posts | create_post | `backend/app/routers/posts.py:43` | — |
-| DELETE | /posts/{post_id} | delete_post | `backend/app/routers/posts.py:143` | — |
-| GET | /posts/{post_id} | get_post | `backend/app/routers/posts.py:84` | — |
-| PATCH | /posts/{post_id} | update_post | `backend/app/routers/posts.py:110` | — |
-| DELETE | /posts/{post_id}/like | unlike_post | `backend/app/routers/posts.py:198` | — |
-| POST | /posts/{post_id}/like | like_post | `backend/app/routers/posts.py:169` | — |
-| GET | /posts/{post_id}/replies | list_replies | `backend/app/routers/posts.py:260` | — |
-| POST | /posts/{post_id}/replies | create_reply | `backend/app/routers/posts.py:222` | — |
-| POST | /posts/{post_id}/report | report_post | `backend/app/routers/posts.py:294` | — |
+| GET | /health | health | `backend/app/main.py:105` | Liveness probe, and the only route here that is not a stub. |
+| POST | /moderation/posts/{id}/remove | remove_post | `backend/app/routers/moderation.py:71` | — |
+| GET | /moderation/reports | list_reports | `backend/app/routers/moderation.py:27` | — |
+| GET | /notifications | list_notifications | `backend/app/routers/notifications.py:73` | — |
+| POST | /notifications/read | mark_notifications_read | `backend/app/routers/notifications.py:115` | — |
+| POST | /posts | create_post | `backend/app/routers/posts.py:44` | — |
+| DELETE | /posts/{post_id} | delete_post | `backend/app/routers/posts.py:144` | — |
+| GET | /posts/{post_id} | get_post | `backend/app/routers/posts.py:85` | — |
+| PATCH | /posts/{post_id} | update_post | `backend/app/routers/posts.py:111` | — |
+| DELETE | /posts/{post_id}/like | unlike_post | `backend/app/routers/posts.py:202` | — |
+| POST | /posts/{post_id}/like | like_post | `backend/app/routers/posts.py:170` | — |
+| GET | /posts/{post_id}/replies | list_replies | `backend/app/routers/posts.py:267` | — |
+| POST | /posts/{post_id}/replies | create_reply | `backend/app/routers/posts.py:226` | — |
+| POST | /posts/{post_id}/report | report_post | `backend/app/routers/posts.py:301` | — |
 | DELETE | /replies/{reply_id} | delete_reply | `backend/app/routers/replies.py:20` | — |
-| DELETE | /users/{id}/follow | unfollow_user | `backend/app/routers/users.py:144` | — |
-| POST | /users/{id}/follow | follow_user | `backend/app/routers/users.py:104` | — |
-| GET | /users/{username} | get_profile | `backend/app/routers/users.py:53` | — |
-| GET | /users/{username}/posts | get_profile_posts | `backend/app/routers/users.py:76` | — |
+| DELETE | /users/{id}/follow | unfollow_user | `backend/app/routers/users.py:146` | — |
+| POST | /users/{id}/follow | follow_user | `backend/app/routers/users.py:105` | — |
+| GET | /users/{username} | get_profile | `backend/app/routers/users.py:54` | — |
+| GET | /users/{username}/posts | get_profile_posts | `backend/app/routers/users.py:77` | — |
 <!-- sdlc:auto:end endpoints -->
 
 <!-- sdlc:auto:start drift -->
@@ -36,14 +40,10 @@
 - DELETE /posts/{id}
 - DELETE /posts/{id}/like
 - DELETE /replies/{id}
-- GET /moderation/reports
-- GET /notifications
 - GET /posts/{id}
 - GET /posts/{id}/replies
 - PATCH /posts/{id}
-- POST /moderation/posts/{id}/remove
 - POST /moderation/users/{id}/suspend
-- POST /notifications/read
 - POST /posts/{id}/like
 - POST /posts/{id}/replies
 - POST /posts/{id}/report
@@ -62,5 +62,5 @@
 <!-- sdlc:auto:end drift -->
 
 <!-- sdlc:auto:start source -->
-Generated from commit `ca61c6a`
+Generated from commit `f4fcb24`
 <!-- sdlc:auto:end source -->
