@@ -183,6 +183,17 @@ class AccountDeleteRequest(ApiModel):
     confirm: bool = False
 
 
+class HomeFeedResponse(ApiModel):
+    """200 body of `GET /feed/home` (AC-029, AC-030, AC-031): the signed-in caller's
+    follow-based feed, newest first, 20 posts per page. `items` is empty when the
+    caller follows nobody or those they follow have not posted (AC-030). `next_page`
+    is the page number to request next, or `null` when this is the last page.
+    """
+
+    items: list[PostSummary]
+    next_page: int | None
+
+
 class FollowResponse(ApiModel):
     """201 body of `POST /users/{id}/follow` (AC-026): confirms who is now followed.
     The follower and following counts themselves are read back from `GET

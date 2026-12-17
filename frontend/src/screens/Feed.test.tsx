@@ -11,6 +11,13 @@ vi.mock("@/api/client", () => ({
   api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() },
 }));
 
+function mockHomeFeed(
+  items: { id: string; text: string; publishedAt: string }[],
+  nextPage: number | null = null,
+) {
+  vi.mocked(api.GET).mockResolvedValue(apiOk({ items, nextPage }));
+}
+
 const mockNavigate = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/navigate", () => ({ useNavigate: () => mockNavigate }));
 
@@ -197,5 +204,77 @@ describe("Feed post edit", () => {
   it("[AC-021] hides the edit action on posts owned by another member", async () => {
     renderScreen();
     expect(screen.getAllByRole("button", { name: "Edit" })).toHaveLength(1);
+  });
+});
+
+describe("Feed home feed", () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("[AC-029] shows the posts from GET /feed/home in the order the feed returns them", async () => {
+    mockHomeFeed([
+      { id: "h-2", text: "Second most recent thought.", publishedAt: "2026-12-17T15:00:00Z" },
+      { id: "h-1", text: "An older thought.", publishedAt: "2026-12-16T10:00:00Z" },
+    ]);
+
+    renderScreen();
+
+    const list = await screen.findByTestId("home-feed-list");
+    const items = within(list).getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveTextContent("Second most recent thought.");
+    expect(items[1]).toHaveTextContent("An older thought.");
+    expect(api.GET).toHaveBeenCalledWith("/feed/home", { params: { query: { page: 1 } } });
+  });
+
+  it("[AC-030] shows the empty-state message suggesting to explore or follow people", async () => {
+    mockHomeFeed([]);
+
+    renderScreen();
+
+    expect(await screen.findByText("Your home feed is quiet")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "You are not following anyone who has posted yet, or they have not posted. Explore recent thoughts from across the service, or follow people from their profile to see their posts here.",
+      ),
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Browse explore" }));
+    expect(
+      await screen.findByText(
+        "Every recipe that says rest for 20 minutes really means go and do the dishes.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("[AC-031] shows a control to load the next page and appends the posts it returns", async () => {
+    vi.mocked(api.GET)
+      .mockResolvedValueOnce(
+        apiOk({
+          items: [{ id: "h-1", text: "First page post.", publishedAt: "2026-12-17T15:00:00Z" }],
+          nextPage: 2,
+        }),
+      )
+      .mockResolvedValueOnce(
+        apiOk({
+          items: [{ id: "h-2", text: "Second page post.", publishedAt: "2026-12-16T15:00:00Z" }],
+          nextPage: null,
+        }),
+      );
+
+    renderScreen();
+
+    expect(await screen.findByText("First page post.")).toBeInTheDocument();
+    const loadMore = screen.getByRole("button", { name: "Load more" });
+
+    await userEvent.click(loadMore);
+
+    expect(await screen.findByText("Second page post.")).toBeInTheDocument();
+    expect(screen.getByText("First page post.")).toBeInTheDocument();
+    expect(api.GET).toHaveBeenNthCalledWith(2, "/feed/home", {
+      params: { query: { page: 2 } },
+    });
+    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
   });
 });

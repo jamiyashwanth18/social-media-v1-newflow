@@ -26,116 +26,6 @@ function formatPublishedAt(iso) {
   return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
-const HOME_POSTS = [
-  {
-    id: "p-311",
-    display_name: "Ingrid Solheim",
-    username: "ingridsol",
-    content:
-      "Spent the morning rewriting the first paragraph of the report eleven times. The twelfth one was the first draft again.",
-    age: "14m",
-    likes: 12,
-    liked: false,
-    replies: 3,
-    is_edited: false,
-    mine: false,
-  },
-  {
-    id: "p-309",
-    display_name: "Theo Vasquez",
-    username: "theovasquez",
-    content:
-      "Nobody tells you that learning an instrument as an adult is mostly about tolerating your own noise for six months.",
-    age: "1h",
-    likes: 48,
-    liked: true,
-    replies: 9,
-    is_edited: false,
-    mine: false,
-  },
-  {
-    id: "p-306",
-    display_name: "Elena Marsh",
-    username: "elenamarsh",
-    content:
-      "Three years of notebooks in a box under the desk. Keeping two, recycling the rest, and I already feel lighter.",
-    age: "3h",
-    likes: 21,
-    liked: false,
-    replies: 2,
-    is_edited: true,
-    mine: true,
-  },
-  {
-    id: "p-302",
-    display_name: "Noor Haddad",
-    username: "noorhaddad",
-    content:
-      "The bakery on Rue Lepic changed its sourdough and told no one. I noticed on the first bite. I am not over it.",
-    age: "5h",
-    likes: 7,
-    liked: false,
-    replies: 1,
-    is_edited: false,
-    mine: false,
-  },
-  {
-    id: "p-298",
-    display_name: "Marcus Bell",
-    username: "marcusbell",
-    content:
-      "Took the slow train to Hull instead of flying. Four hours, one book finished, nothing lost.",
-    age: "8h",
-    likes: 33,
-    liked: false,
-    replies: 4,
-    is_edited: false,
-    mine: false,
-  },
-  {
-    id: "p-291",
-    display_name: "Priya Raghunathan",
-    username: "priyar",
-    content:
-      "A good question beats a confident answer almost every time. I keep relearning this in meetings.",
-    age: "11h",
-    likes: 64,
-    liked: true,
-    replies: 12,
-    is_edited: false,
-    mine: false,
-  },
-];
-
-const HOME_OLDER = [
-  {
-    id: "p-284",
-    display_name: "Daniel Okonkwo",
-    username: "danokonkwo",
-    content:
-      "Started writing letters again. Actual paper. The reply takes a week and that is the best part.",
-    age: "Tue",
-    likes: 19,
-    liked: false,
-    replies: 5,
-    is_edited: false,
-    mine: false,
-  },
-  {
-    id: "p-277",
-    display_name: "Elena Marsh",
-    username: "elenamarsh",
-    content:
-      "Fixed the squeak in the back gate with a bicycle part. Not elegant, but it has held through two storms.",
-    age: "Tue",
-    likes: 9,
-    liked: false,
-    replies: 0,
-    is_edited: false,
-    mine: true,
-  },
-];
-
 const EXPLORE_POSTS = [
   {
     id: "e-902",
@@ -248,8 +138,8 @@ export default function Screen() {
   const [tab, setTab] = React.useState("home");
   const [state, setState] = React.useState("ready");
   const [signedIn, setSignedIn] = React.useState(true);
-  const [lists, setLists] = React.useState({ home: HOME_POSTS, explore: EXPLORE_POSTS });
-  const [loadedOlder, setLoadedOlder] = React.useState({ home: false, explore: false });
+  const [lists, setLists] = React.useState({ explore: EXPLORE_POSTS });
+  const [loadedOlder, setLoadedOlder] = React.useState({ explore: false });
   const [draft, setDraft] = React.useState("");
   const [composeError, setComposeError] = React.useState("");
   const [posting, setPosting] = React.useState(false);
@@ -263,7 +153,34 @@ export default function Screen() {
   const [gate, setGate] = React.useState("");
   const [updated, setUpdated] = React.useState("4 minutes ago");
 
-  const posts = lists[tab];
+  // AC-029, AC-030, AC-031: the signed-in member's home feed, newest first, fetched
+  // from GET /feed/home 20 posts at a time.
+  const [homeStatus, setHomeStatus] = React.useState("loading");
+  const [homeItems, setHomeItems] = React.useState([]);
+  const [homePage, setHomePage] = React.useState(1);
+  const [homeNextPage, setHomeNextPage] = React.useState(null);
+  const [homeLoadingMore, setHomeLoadingMore] = React.useState(false);
+
+  const loadHomeFeed = React.useCallback(async (pageNumber) => {
+    if (pageNumber === 1) setHomeStatus("loading");
+    else setHomeLoadingMore(true);
+    const result = await api.GET("/feed/home", { params: { query: { page: pageNumber } } });
+    const data = result && result.data;
+    const error = result && result.error;
+    if (pageNumber === 1) setHomeStatus(error || !data ? "error" : "ready");
+    else setHomeLoadingMore(false);
+    if (!error && data) {
+      setHomeItems((current) => (pageNumber === 1 ? data.items : current.concat(data.items)));
+      setHomeNextPage(data.nextPage);
+      setHomePage(pageNumber);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    void loadHomeFeed(1);
+  }, [loadHomeFeed]);
+
+  const explorePosts = lists.explore;
   const remaining = LIMIT - draft.length;
   const over = remaining < 0;
 
@@ -306,7 +223,7 @@ export default function Screen() {
       mine: true,
       isNew: true,
     };
-    setLists((l) => ({ home: [fresh, ...l.home], explore: [fresh, ...l.explore] }));
+    setLists((l) => ({ explore: [fresh, ...l.explore] }));
     setDraft("");
     setComposeError("");
     setNotice(
@@ -619,7 +536,120 @@ export default function Screen() {
           />
         </div>
 
-        {state === "loading" ? (
+        {tab === "home" ? (
+          homeStatus === "loading" ? (
+            <div className="mt-2" aria-busy="true" aria-live="polite">
+              <p className="py-6 text-sm" style={metaStyle}>
+                Loading the latest posts.
+              </p>
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="flex gap-4 py-6" style={{ borderTop: "1px solid " + HAIR }}>
+                  <div
+                    className="h-10 w-10 shrink-0 animate-pulse rounded-full"
+                    style={{ backgroundColor: SURFACE_UP }}
+                  />
+                  <div className="flex-1 space-y-3">
+                    <div
+                      className="h-3 w-40 animate-pulse rounded-[6px]"
+                      style={{ backgroundColor: SURFACE_UP }}
+                    />
+                    <div
+                      className="h-3 w-full animate-pulse rounded-[6px]"
+                      style={{ backgroundColor: SURFACE }}
+                    />
+                    <div
+                      className="h-3 w-3/5 animate-pulse rounded-[6px]"
+                      style={{ backgroundColor: SURFACE }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : homeStatus === "error" ? (
+            <div
+              className="mt-8 rounded-[6px] p-6"
+              style={{ backgroundColor: SURFACE, border: "1px solid " + HAIR }}
+            >
+              <h3
+                className="flex items-center gap-2 text-[18px]"
+                style={{ fontFamily: brand.fontHeading }}
+              >
+                <AlertCircle size={18} aria-hidden="true" /> The timeline did not load
+              </h3>
+              <p className="mt-2 text-sm" style={metaStyle}>
+                Something went wrong loading your home feed. Try again.
+              </p>
+              <Button
+                className="vt-focus mt-5 min-h-11 px-5 text-sm"
+                style={{
+                  backgroundColor: "transparent",
+                  color: brand.primaryColor,
+                  border: "1px solid " + HAIR,
+                  borderRadius: brand.radius,
+                }}
+                onClick={() => void loadHomeFeed(1)}
+              >
+                Try loading again
+              </Button>
+            </div>
+          ) : homeItems.length === 0 ? (
+            <div className="mt-8">
+              <Empty
+                title="Your home feed is quiet"
+                description="You are not following anyone who has posted yet, or they have not posted. Explore recent thoughts from across the service, or follow people from their profile to see their posts here."
+                action={
+                  <Button
+                    className="vt-focus min-h-11 px-5 text-sm"
+                    style={{
+                      backgroundColor: brand.accentColor,
+                      color: brand.backgroundColor,
+                      borderRadius: brand.radius,
+                      border: "1px solid transparent",
+                    }}
+                    onClick={() => setTab("explore")}
+                  >
+                    Browse explore
+                  </Button>
+                }
+              />
+            </div>
+          ) : (
+            <>
+              <ul role="list" className="mt-2" data-testid="home-feed-list">
+                {homeItems.map((p) => (
+                  <li key={p.id} className="py-6" style={{ borderTop: "1px solid " + HAIR }}>
+                    <article>
+                      <p className="whitespace-pre-wrap text-[16px] leading-relaxed">{p.text}</p>
+                      <p
+                        className="mt-2 text-xs"
+                        style={{ ...metaStyle, fontVariantNumeric: "tabular-nums" }}
+                      >
+                        {formatPublishedAt(p.publishedAt)}
+                      </p>
+                    </article>
+                  </li>
+                ))}
+              </ul>
+              {homeNextPage ? (
+                <div className="py-8 text-center" style={{ borderTop: "1px solid " + HAIR }}>
+                  <Button
+                    className="vt-focus min-h-11 px-6 text-sm"
+                    style={{
+                      backgroundColor: "transparent",
+                      color: brand.primaryColor,
+                      border: "1px solid " + HAIR,
+                      borderRadius: brand.radius,
+                    }}
+                    disabled={homeLoadingMore}
+                    onClick={() => void loadHomeFeed(homePage + 1)}
+                  >
+                    {homeLoadingMore ? "Loading…" : "Load more"}
+                  </Button>
+                </div>
+              ) : null}
+            </>
+          )
+        ) : state === "loading" ? (
           <div className="mt-2" aria-busy="true" aria-live="polite">
             <p className="py-6 text-sm" style={metaStyle}>
               Loading the latest posts.
@@ -675,34 +705,17 @@ export default function Screen() {
               Try loading again
             </Button>
           </div>
-        ) : state === "empty" || posts.length === 0 ? (
+        ) : state === "empty" || explorePosts.length === 0 ? (
           <div className="mt-8">
             <Empty
-              title="Your home feed is quiet"
-              description="You are not following anyone who has posted yet. Explore shows recent thoughts from across the service, and you can follow people from their profile."
-              action={
-                <Button
-                  className="vt-focus min-h-11 px-5 text-sm"
-                  style={{
-                    backgroundColor: brand.accentColor,
-                    color: brand.backgroundColor,
-                    borderRadius: brand.radius,
-                    border: "1px solid transparent",
-                  }}
-                  onClick={() => {
-                    setState("ready");
-                    setTab("explore");
-                  }}
-                >
-                  Browse explore
-                </Button>
-              }
+              title="Explore is quiet right now"
+              description="There is nothing to show here yet. Check back soon."
             />
           </div>
         ) : (
           <>
             <ul role="list" className="mt-2">
-              {posts.map((p) => (
+              {explorePosts.map((p) => (
                 <li
                   key={p.id}
                   className={"py-6 " + (p.isNew ? "vt-rise" : "")}
@@ -928,7 +941,7 @@ export default function Screen() {
             </ul>
 
             <div className="py-8 text-center" style={{ borderTop: "1px solid " + HAIR }}>
-              {loadedOlder[tab] ? (
+              {loadedOlder.explore ? (
                 <p className="text-sm" style={metaStyle}>
                   That is everything from the past week.
                 </p>
@@ -942,11 +955,8 @@ export default function Screen() {
                     borderRadius: brand.radius,
                   }}
                   onClick={() => {
-                    setLists((l) => ({
-                      ...l,
-                      [tab]: l[tab].concat(tab === "home" ? HOME_OLDER : EXPLORE_OLDER),
-                    }));
-                    setLoadedOlder((o) => ({ ...o, [tab]: true }));
+                    setLists((l) => ({ ...l, explore: l.explore.concat(EXPLORE_OLDER) }));
+                    setLoadedOlder((o) => ({ ...o, explore: true }));
                   }}
                 >
                   Load older posts
@@ -962,10 +972,10 @@ export default function Screen() {
           </p>
           <div className="mt-2 flex flex-wrap gap-1">
             {[
-              { k: "ready", l: "Live feed", s: true },
-              { k: "loading", l: "Loading", s: true },
-              { k: "empty", l: "No follows yet", s: true },
-              { k: "error", l: "Timed out", s: true },
+              { k: "ready", l: "Explore: live feed", s: true },
+              { k: "loading", l: "Explore: loading", s: true },
+              { k: "empty", l: "Explore: empty", s: true },
+              { k: "error", l: "Explore: timed out", s: true },
               { k: "ready", l: "Visitor view", s: false },
             ].map((o) => (
               <button
@@ -976,7 +986,7 @@ export default function Screen() {
                 onClick={() => {
                   setState(o.k);
                   setSignedIn(o.s);
-                  if (!o.s) setTab("explore");
+                  setTab("explore");
                   setGate("");
                 }}
               >

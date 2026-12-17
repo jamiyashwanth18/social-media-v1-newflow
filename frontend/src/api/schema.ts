@@ -267,6 +267,28 @@ export interface paths {
         patch: operations["update_post_posts__post_id__patch"];
         trace?: never;
     };
+    "/feed/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Home Feed
+         * @description AC-029: posts from followed members, newest first. AC-030: an empty `items`
+         *     list when the caller follows nobody or those they follow have no posts. AC-031:
+         *     20 posts per page, with `next_page` pointing at the next page.
+         */
+        get: operations["get_home_feed_feed_home_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -336,6 +358,19 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * HomeFeedResponse
+         * @description 200 body of `GET /feed/home` (AC-029, AC-030, AC-031): the signed-in caller's
+         *     follow-based feed, newest first, 20 posts per page. `items` is empty when the
+         *     caller follows nobody or those they follow have not posted (AC-030). `next_page`
+         *     is the page number to request next, or `null` when this is the last page.
+         */
+        HomeFeedResponse: {
+            /** Items */
+            items: components["schemas"]["PostSummary"][];
+            /** Nextpage */
+            nextPage: number | null;
         };
         /**
          * LoginRequest
@@ -1114,6 +1149,44 @@ export interface operations {
             };
             /** @description No post exists with this id. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_home_feed_feed_home_get: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeFeedResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

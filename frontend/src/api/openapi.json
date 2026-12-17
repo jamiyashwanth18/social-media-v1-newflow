@@ -647,6 +647,59 @@
         }
       }
     },
+    "/feed/home": {
+      "get": {
+        "tags": [
+          "Feed"
+        ],
+        "summary": "Get Home Feed",
+        "description": "AC-029: posts from followed members, newest first. AC-030: an empty `items`\nlist when the caller follows nobody or those they follow have no posts. AC-031:\n20 posts per page, with `next_page` pointing at the next page.",
+        "operationId": "get_home_feed_feed_home_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeFeedResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -747,6 +800,35 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HomeFeedResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PostSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "nextPage": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextpage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "nextPage"
+        ],
+        "title": "HomeFeedResponse",
+        "description": "200 body of `GET /feed/home` (AC-029, AC-030, AC-031): the signed-in caller's\nfollow-based feed, newest first, 20 posts per page. `items` is empty when the\ncaller follows nobody or those they follow have not posted (AC-030). `next_page`\nis the page number to request next, or `null` when this is the last page."
       },
       "LoginRequest": {
         "properties": {
