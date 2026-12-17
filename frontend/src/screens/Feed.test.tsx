@@ -427,3 +427,45 @@ describe("Feed like controls", () => {
     expect(api.POST).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("Feed guest gating", () => {
+  beforeEach(() => {
+    vi.mocked(api.GET).mockReset();
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("[AC-025] prompts a signed-out visitor to sign in instead of liking a post", async () => {
+    renderScreen();
+    await userEvent.click(screen.getByRole("button", { name: "Visitor view" }));
+
+    const likeBtn = await screen.findByRole("button", { name: /Like/ });
+    await userEvent.click(likeBtn);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Sign in to like posts. Reading stays open to everyone.",
+    );
+    expect(api.POST).not.toHaveBeenCalled();
+    expect(api.DELETE).not.toHaveBeenCalled();
+  });
+
+  it("[AC-025] sends a signed-out visitor to sign in from the prompt, with reading still available", async () => {
+    renderScreen();
+    await userEvent.click(screen.getByRole("button", { name: "Visitor view" }));
+
+    expect(
+      await screen.findByText(
+        "Finished the thesis draft at 2am and the only one awake to tell was the cat. She was unmoved.",
+      ),
+    ).toBeInTheDocument();
+
+    const likeBtn = screen.getByRole("button", { name: /Like/ });
+    await userEvent.click(likeBtn);
+
+    const prompt = await screen.findByRole("alert");
+    await userEvent.click(within(prompt).getByRole("button", { name: "Sign in" }));
+    expect(mockNavigate).toHaveBeenCalledWith("sign-in");
+  });
+});

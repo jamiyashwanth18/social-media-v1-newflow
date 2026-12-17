@@ -19,6 +19,7 @@ from app.auth import current_user, current_user_optional
 from app.database import get_db
 from app.errors import NOT_POST_OWNER, NOT_SIGNED_IN, POST_NOT_FOUND
 from app.models import Like, Post, Reply, Report, User
+from app.routers.notifications import create_notification
 from app.schemas import (
     LikeResponse,
     PostCreateRequest,
@@ -189,6 +190,9 @@ def like_post(
         db.add(
             Like(id=str(uuid4()), post_id=post.id, user_id=user.id, created_at=datetime.now(UTC))
         )
+        create_notification(
+            db, recipient_id=post.author_id, actor_id=user.id, type="like", post_id=post.id
+        )
         db.commit()
     else:
         response.status_code = 200
@@ -248,6 +252,9 @@ def create_reply(
         created_at=now,
     )
     db.add(reply)
+    create_notification(
+        db, recipient_id=post.author_id, actor_id=user.id, type="reply", post_id=post.id
+    )
     db.commit()
     return ReplyResponse(
         id=reply.id,

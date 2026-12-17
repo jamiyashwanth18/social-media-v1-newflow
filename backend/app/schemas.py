@@ -265,6 +265,47 @@ class ReportResponse(ApiModel):
     created_at: datetime
 
 
+class NotificationResponse(ApiModel):
+    """One entry in the 200 body of `GET /notifications` (AC-042, AC-043): an activity
+    involving the caller. `type` is `"follow"`, `"like"` or `"reply"`. `post_id` names
+    the relevant post for a like or reply notification (AC-043) and is `null` for a
+    follow notification (AC-042), which has no post. `is_read` reflects AC-044: it
+    becomes `true` once the notification has been marked read.
+    """
+
+    id: str
+    type: str
+    actor_username: str
+    post_id: str | None
+    created_at: datetime
+    is_read: bool
+
+
+class NotificationsResponse(ApiModel):
+    """200 body of `GET /notifications` (AC-042, AC-043, AC-044): the caller's
+    notifications, newest first, one page at a time, with the current unread count.
+    """
+
+    items: list[NotificationResponse]
+    unread_count: int
+    page: int
+    has_more: bool
+
+
+class NotificationsMarkReadRequest(ApiModel):
+    """Body of `POST /notifications/read` (AC-044): the ids of the notifications to
+    mark read."""
+
+    ids: list[str]
+
+
+class NotificationsMarkReadResponse(ApiModel):
+    """200 body of `POST /notifications/read` (AC-044): the caller's unread count
+    after the given notifications were marked read."""
+
+    unread_count: int
+
+
 class FollowResponse(ApiModel):
     """201 body of `POST /users/{id}/follow` (AC-026): confirms who is now followed.
     The follower and following counts themselves are read back from `GET
@@ -272,3 +313,40 @@ class FollowResponse(ApiModel):
     """
 
     followed_user_id: str
+
+
+class ModerationReportItem(ApiModel):
+    """One entry in the moderation queue (AC-047): the reported post's content, who
+    reported it, and the reason they gave, if any. `is_resolved` is `true` once the
+    reported post has been removed (AC-049), so a resolved report can be told apart
+    from one still open.
+    """
+
+    id: str
+    post_id: str
+    post_text: str
+    reporter_username: str
+    reason: str | None
+    created_at: datetime
+    is_resolved: bool = False
+
+
+class ModerationReportsResponse(ApiModel):
+    """200 body of `GET /moderation/reports` (AC-047): the report queue, newest first,
+    one page at a time. Open only to an admin or moderator (AC-048, NFR-006).
+    """
+
+    items: list[ModerationReportItem]
+    page: int
+    has_more: bool
+
+
+class ModerationRemovePostResponse(ApiModel):
+    """200 body of `POST /moderation/posts/{id}/remove` (AC-049): confirms the post was
+    removed and its report resolved. Open only to an admin or moderator (NFR-006).
+    """
+
+    post_id: str
+    removed_at: datetime
+    report_id: str | None
+    report_resolved: bool

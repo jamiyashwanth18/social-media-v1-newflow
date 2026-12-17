@@ -16,6 +16,7 @@ from app.auth import current_user
 from app.database import get_db
 from app.errors import ALREADY_FOLLOWING, CANNOT_FOLLOW_SELF, NOT_SIGNED_IN, USER_NOT_FOUND
 from app.models import Follow, Post, User
+from app.routers.notifications import create_notification
 from app.schemas import FollowResponse, PostSummary, ProfilePostsResponse, ProfileResponse
 
 router = APIRouter(prefix="/users", tags=["Users"])
@@ -137,6 +138,7 @@ def follow_user(
             created_at=datetime.now(UTC),
         )
     )
+    create_notification(session, recipient_id=id, actor_id=current.id, type="follow")
     session.commit()
     return FollowResponse(followed_user_id=id)
 

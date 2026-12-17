@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import USER_ROLE, hash_password
 from app.models import Post, Reply, User
+from app.routers.posts import list_replies
 from app.routers.replies import delete_reply
 
 
@@ -100,3 +101,19 @@ def test_ac041_rejects_deleting_another_members_reply(db_session: Session) -> No
 
     assert exc_info.value.status_code == 403
     assert db_session.get(Reply, reply.id) is not None
+
+
+def test_ac024_lists_a_posts_replies_without_signing_in(db_session: Session) -> None:
+    owner = _make_user(db_session, username="maria_dev")
+    post = _make_post(db_session, owner, content="Hello world, excited to join!")
+    _make_reply(db_session, owner, post, content="Interesting read!")
+
+    response = list_replies(post.id, db_session, page=1)
+
+    assert [item.text for item in response.items] == ["Interesting read!"]
+
+
+def test_ac024_replies_listing_needs_no_sign_in() -> None:
+    import inspect
+
+    assert "current_user" not in inspect.signature(list_replies).parameters

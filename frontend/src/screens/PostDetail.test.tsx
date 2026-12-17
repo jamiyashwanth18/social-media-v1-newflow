@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -24,6 +24,10 @@ function renderScreen() {
 
 async function viewAsAuthor() {
   await userEvent.selectOptions(screen.getByLabelText("Reading as"), "author");
+}
+
+async function viewAsVisitor() {
+  await userEvent.selectOptions(screen.getByLabelText("Reading as"), "visitor");
 }
 
 describe("PostDetail post edit", () => {
@@ -330,5 +334,77 @@ describe("PostDetail delete reply", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /Delete reply/ })).toHaveLength(1);
+  });
+});
+
+describe("PostDetail guest gating", () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("[AC-025] prompts a signed-out visitor to sign in instead of liking the post", async () => {
+    renderScreen();
+    await viewAsVisitor();
+
+    await userEvent.click(screen.getByRole("button", { name: "Like 142" }));
+
+    expect(
+      await screen.findByText(
+        "Reading is open to everyone. To like this post you need a Thoughts account.",
+      ),
+    ).toBeInTheDocument();
+    expect(api.POST).not.toHaveBeenCalled();
+    expect(api.DELETE).not.toHaveBeenCalled();
+  });
+
+  it("[AC-025] prompts a signed-out visitor to sign in instead of replying", async () => {
+    renderScreen();
+    await viewAsVisitor();
+
+    await userEvent.click(screen.getByRole("button", { name: "Reply" }));
+
+    expect(
+      await screen.findByText("Reading is open to everyone. To reply you need a Thoughts account."),
+    ).toBeInTheDocument();
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it("[AC-025] prompts a signed-out visitor to sign in instead of reporting the post", async () => {
+    renderScreen();
+    await viewAsVisitor();
+
+    await userEvent.click(screen.getByRole("button", { name: "Report" }));
+
+    expect(
+      await screen.findByText(
+        "Reading is open to everyone. To report a post you need a Thoughts account.",
+      ),
+    ).toBeInTheDocument();
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it("[AC-025] offers sign in or registration from the prompt, and reading stays available", async () => {
+    renderScreen();
+    await viewAsVisitor();
+
+    expect(
+      screen.getByText(
+        "Spent the whole morning rewriting one paragraph. Deleted it. Wrote the same paragraph again, slower. I think the second one is better, but I cannot prove it and I have stopped trying to.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "The second one is always better. You just spent the first one finding out what you meant.",
+      ),
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Like 142" }));
+    const promptArea = await screen.findByRole("status");
+    expect(
+      within(promptArea).getByRole("button", { name: "Create an account" }),
+    ).toBeInTheDocument();
+
+    await userEvent.click(within(promptArea).getByRole("button", { name: "Sign in" }));
+    expect(mockNavigate).toHaveBeenCalledWith("sign-in");
   });
 });

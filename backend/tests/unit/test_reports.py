@@ -1,4 +1,5 @@
-"""US-019: report a post (backend/app/routers/posts.py)."""
+"""US-019: report a post (backend/app/routers/posts.py). US-020: the moderation
+report queue (backend/app/routers/moderation.py)."""
 
 from uuid import uuid4
 
@@ -6,9 +7,10 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from app.auth import USER_ROLE, hash_password
-from app.errors import POST_NOT_FOUND
+from app.auth import ADMIN_ROLE, USER_ROLE, hash_password
+from app.errors import NOT_MODERATOR, POST_NOT_FOUND
 from app.models import Post, User
+from app.routers.moderation import list_reports
 from app.routers.posts import report_post
 from app.schemas import ReportCreateRequest
 
@@ -93,3 +95,45 @@ def test_ac046_reporting_the_same_post_again_does_not_duplicate_it(db_session: S
 
     assert second.id == first.id
     assert second.reason == first.reason
+
+
+def test_ac047_moderator_sees_reported_content_reporter_and_reason(db_session: Session) -> None:
+    author = _make_user(db_session)
+    reporter = _make_user(db_session)
+    moderator = _make_user(db_session, role=ADMIN_ROLE)
+    post = _make_post(db_session, author, content="Hello world, excited to join!")
+    report_post(post.id, ReportCreateRequest(reason="Contains spam links"), reporter, db_session)
+
+    response = list_reports(moderator, db_session, page=1)
+
+    assert response.page == 1
+    assert response.has_more is False
+    matching = [item for item in response.items if item.post_id == post.id]
+    assert len(matching) == 1
+    item = matching[0]
+    assert item.post_text == "Hello world, excited to join!"
+    assert item.reporter_username == reporter.username
+    assert item.reason == "Contains spam links"
+
+
+def test_ac046_duplicate_reports_appear_once_in_the_queue(db_session: Session) -> None:
+    author = _make_user(db_session)
+    reporter = _make_user(db_session)
+    moderator = _make_user(db_session, role=ADMIN_ROLE)
+    post = _make_post(db_session, author)
+    report_post(post.id, ReportCreateRequest(reason="Contains spam links"), reporter, db_session)
+    report_post(post.id, ReportCreateRequest(reason="Still spam"), reporter, db_session)
+
+    response = list_reports(moderator, db_session, page=1)
+
+    matching = [item for item in response.items if item.post_id == post.id]
+    assert len(matching) == 1
+
+
+def test_ac048_nfr006_a_regular_member_is_refused_the_queue(db_session: Session) -> None:
+    member = _make_user(db_session)
+
+    with pytest.raises(HTTPException) as excinfo:
+        list_reports(member, db_session, page=1)
+
+    assert excinfo.value.status_code == NOT_MODERATOR.status_code

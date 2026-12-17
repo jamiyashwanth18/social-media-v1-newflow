@@ -5,13 +5,13 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
 from fastapi.security import HTTPAuthorizationCredentials
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.auth import BEARER_SCHEME, current_user
 from app.database import get_db
 from app.errors import BIO_TOO_LONG, DELETION_NOT_CONFIRMED, NOT_SIGNED_IN
-from app.models import Follow, Post, Reply, User, UserSession
+from app.models import Follow, Like, Notification, Post, Reply, Report, User, UserSession
 from app.schemas import AccountDeleteRequest, ProfileResponse, ProfileUpdateRequest
 
 router = APIRouter(prefix="/account", tags=["Account"])
@@ -75,7 +75,28 @@ def delete_account(
     if not body.confirm:
         raise DELETION_NOT_CONFIRMED
 
-    db.execute(delete(Reply).where(Reply.author_id == user.id))
+    own_post_ids = select(Post.id).where(Post.author_id == user.id)
+
+    # Notifications reference the user as actor or recipient, and reference the
+    # user's own posts: all must go before the posts and the user row do, or the
+    # foreign keys on `notifications` block the delete.
+    db.execute(
+        delete(Notification).where(
+            (Notification.recipient_id == user.id)
+            | (Notification.actor_id == user.id)
+            | (Notification.post_id.in_(own_post_ids))
+        )
+    )
+    # Likes and reports on the user's own posts (by other members) must go before
+    # those posts do, in addition to the user's own likes/reports elsewhere.
+    db.execute(delete(Like).where((Like.user_id == user.id) | (Like.post_id.in_(own_post_ids))))
+    db.execute(
+        delete(Report).where((Report.reporter_id == user.id) | (Report.post_id.in_(own_post_ids)))
+    )
+    # Replies the user wrote anywhere, and replies (by others) on the user's own posts.
+    db.execute(
+        delete(Reply).where((Reply.author_id == user.id) | (Reply.post_id.in_(own_post_ids)))
+    )
     db.execute(delete(Post).where(Post.author_id == user.id))
     db.execute(
         delete(Follow).where((Follow.follower_id == user.id) | (Follow.followed_id == user.id))

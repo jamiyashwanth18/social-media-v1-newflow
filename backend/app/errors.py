@@ -91,3 +91,10 @@ NOT_REPLY_OWNER = HTTPException(
     status.HTTP_403_FORBIDDEN,
     "You can only delete your own replies.",
 )
+
+# AC-048 / NFR-006: GET /moderation/reports where the caller is signed in but is not
+# an admin or moderator.
+NOT_MODERATOR = HTTPException(
+    status.HTTP_403_FORBIDDEN,
+    "Only an admin or moderator can open the moderation queue.",
+)

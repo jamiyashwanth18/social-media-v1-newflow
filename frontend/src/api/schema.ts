@@ -411,6 +411,96 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/moderation/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Reports
+         * @description AC-047: reported posts with the reported content, who reported it, and any
+         *     reason given. AC-048 / NFR-006: only an admin or moderator may open this queue; a
+         *     regular member is refused.
+         */
+        get: operations["list_reports_moderation_reports_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/moderation/posts/{id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove Post
+         * @description AC-049: removes a reported post so it no longer appears on profiles, feeds, the
+         *     explore timeline or search results, and marks the related report resolved.
+         *     AC-048 / NFR-006: only an admin or moderator may do this; a regular member is
+         *     refused.
+         */
+        post: operations["remove_post_moderation_posts__id__remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Notifications
+         * @description AC-042: the caller sees a notification that another member started following
+         *     them. AC-043: the caller sees a notification identifying the member, the action
+         *     (like or reply) and the relevant post. AC-044: each notification's `isRead` and
+         *     the `unreadCount` reflect whether it has been marked read.
+         */
+        get: operations["list_notifications_notifications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark Notifications Read
+         * @description AC-044: mark the given notifications as read and return the caller's updated
+         *     unread count. An id that does not belong to the caller, or does not exist, is
+         *     silently ignored rather than failing the whole request.
+         */
+        post: operations["mark_notifications_read_notifications_read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -563,6 +653,124 @@ export interface components {
             displayName: string;
             /** Bio */
             bio: string;
+        };
+        /**
+         * ModerationRemovePostResponse
+         * @description 200 body of `POST /moderation/posts/{id}/remove` (AC-049): confirms the post was
+         *     removed and its report resolved. Open only to an admin or moderator (NFR-006).
+         */
+        ModerationRemovePostResponse: {
+            /** Postid */
+            postId: string;
+            /**
+             * Removedat
+             * Format: date-time
+             */
+            removedAt: string;
+            /** Reportid */
+            reportId: string | null;
+            /** Reportresolved */
+            reportResolved: boolean;
+        };
+        /**
+         * ModerationReportItem
+         * @description One entry in the moderation queue (AC-047): the reported post's content, who
+         *     reported it, and the reason they gave, if any. `is_resolved` is `true` once the
+         *     reported post has been removed (AC-049), so a resolved report can be told apart
+         *     from one still open.
+         */
+        ModerationReportItem: {
+            /** Id */
+            id: string;
+            /** Postid */
+            postId: string;
+            /** Posttext */
+            postText: string;
+            /** Reporterusername */
+            reporterUsername: string;
+            /** Reason */
+            reason: string | null;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+            /**
+             * Isresolved
+             * @default false
+             */
+            isResolved: boolean;
+        };
+        /**
+         * ModerationReportsResponse
+         * @description 200 body of `GET /moderation/reports` (AC-047): the report queue, newest first,
+         *     one page at a time. Open only to an admin or moderator (AC-048, NFR-006).
+         */
+        ModerationReportsResponse: {
+            /** Items */
+            items: components["schemas"]["ModerationReportItem"][];
+            /** Page */
+            page: number;
+            /** Hasmore */
+            hasMore: boolean;
+        };
+        /**
+         * NotificationResponse
+         * @description One entry in the 200 body of `GET /notifications` (AC-042, AC-043): an activity
+         *     involving the caller. `type` is `"follow"`, `"like"` or `"reply"`. `post_id` names
+         *     the relevant post for a like or reply notification (AC-043) and is `null` for a
+         *     follow notification (AC-042), which has no post. `is_read` reflects AC-044: it
+         *     becomes `true` once the notification has been marked read.
+         */
+        NotificationResponse: {
+            /** Id */
+            id: string;
+            /** Type */
+            type: string;
+            /** Actorusername */
+            actorUsername: string;
+            /** Postid */
+            postId: string | null;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+            /** Isread */
+            isRead: boolean;
+        };
+        /**
+         * NotificationsMarkReadRequest
+         * @description Body of `POST /notifications/read` (AC-044): the ids of the notifications to
+         *     mark read.
+         */
+        NotificationsMarkReadRequest: {
+            /** Ids */
+            ids: string[];
+        };
+        /**
+         * NotificationsMarkReadResponse
+         * @description 200 body of `POST /notifications/read` (AC-044): the caller's unread count
+         *     after the given notifications were marked read.
+         */
+        NotificationsMarkReadResponse: {
+            /** Unreadcount */
+            unreadCount: number;
+        };
+        /**
+         * NotificationsResponse
+         * @description 200 body of `GET /notifications` (AC-042, AC-043, AC-044): the caller's
+         *     notifications, newest first, one page at a time, with the current unread count.
+         */
+        NotificationsResponse: {
+            /** Items */
+            items: components["schemas"]["NotificationResponse"][];
+            /** Unreadcount */
+            unreadCount: number;
+            /** Page */
+            page: number;
+            /** Hasmore */
+            hasMore: boolean;
         };
         /**
          * PostCreateRequest
@@ -1717,6 +1925,181 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ExploreFeedResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_reports_moderation_reports_get: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModerationReportsResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only an admin or moderator can open the moderation queue. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_post_moderation_posts__id__remove_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModerationRemovePostResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only an admin or moderator can open the moderation queue. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No post exists with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_notifications_notifications_get: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationsResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_notifications_read_notifications_read_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationsMarkReadRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationsMarkReadResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
