@@ -7,15 +7,16 @@
 |---|---|---|---|---|
 | DELETE | /account | delete_account | `backend/app/routers/account.py:54` | — |
 | PATCH | /account/profile | update_profile | `backend/app/routers/account.py:20` | — |
-| POST | /auth/login | login | `backend/app/auth.py:179` | AC-004: sign in with a correct email and password. AC-005/NFR-005: a wrong email, |
+| POST | /auth/login | login | `backend/app/auth.py:190` | AC-004: sign in with a correct email and password. AC-005: a wrong email or a |
 | POST | /auth/logout | logout | `backend/app/routers/session.py:21` | — |
-| GET | /auth/me | me | `backend/app/auth.py:195` | — |
+| GET | /auth/me | me | `backend/app/auth.py:211` | — |
 | POST | /auth/register | register | `backend/app/routers/auth.py:34` | — |
 | GET | /feed/explore | get_explore_feed | `backend/app/routers/feed.py:50` | — |
 | GET | /feed/home | get_home_feed | `backend/app/routers/feed.py:21` | — |
 | GET | /health | health | `backend/app/main.py:105` | Liveness probe, and the only route here that is not a stub. |
-| POST | /moderation/posts/{id}/remove | remove_post | `backend/app/routers/moderation.py:71` | — |
-| GET | /moderation/reports | list_reports | `backend/app/routers/moderation.py:27` | — |
+| POST | /moderation/posts/{id}/remove | remove_post | `backend/app/routers/moderation.py:73` | — |
+| GET | /moderation/reports | list_reports | `backend/app/routers/moderation.py:29` | — |
+| POST | /moderation/users/{id}/suspend | suspend_user | `backend/app/routers/moderation.py:110` | — |
 | GET | /notifications | list_notifications | `backend/app/routers/notifications.py:73` | — |
 | POST | /notifications/read | mark_notifications_read | `backend/app/routers/notifications.py:115` | — |
 | POST | /posts | create_post | `backend/app/routers/posts.py:44` | — |
@@ -43,7 +44,6 @@
 - GET /posts/{id}
 - GET /posts/{id}/replies
 - PATCH /posts/{id}
-- POST /moderation/users/{id}/suspend
 - POST /posts/{id}/like
 - POST /posts/{id}/replies
 - POST /posts/{id}/report
@@ -62,5 +62,5 @@
 <!-- sdlc:auto:end drift -->
 
 <!-- sdlc:auto:start source -->
-Generated from commit `f4fcb24`
+Generated from commit `80352f1`
 <!-- sdlc:auto:end source -->
