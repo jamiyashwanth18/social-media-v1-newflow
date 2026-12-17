@@ -15,9 +15,9 @@ export interface paths {
         put?: never;
         /**
          * Login
-         * @description AC-004: sign in with a correct email and password. AC-005/NFR-005: a wrong email,
-         *     a wrong password and a suspended account (NFR-004) all get the same generic error,
-         *     so none of them is revealed to the caller.
+         * @description AC-004: sign in with a correct email and password. AC-005: a wrong email or a
+         *     wrong password gets the same generic error, so neither is revealed to the caller.
+         *     AC-051: a suspended account gets its own message instead, naming the reason.
          */
         post: operations["login_auth_login_post"];
         delete?: never;
@@ -450,6 +450,29 @@ export interface paths {
          *     refused.
          */
         post: operations["remove_post_moderation_posts__id__remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/moderation/users/{id}/suspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suspend User
+         * @description AC-050: suspend the account named by `id`, ending its active sessions
+         *     (NFR-004) so it can no longer sign in or post. AC-051: `lift=true` lifts an
+         *     existing suspension instead, restoring its ability to sign in. AC-048/NFR-006:
+         *     only an admin or moderator may do this; a regular member is refused.
+         */
+        post: operations["suspend_user_moderation_users__id__suspend_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -995,6 +1018,31 @@ export interface components {
              */
             createdAt: string;
         };
+        /**
+         * SuspendRequest
+         * @description Body of `POST /moderation/users/{id}/suspend` (AC-050, AC-051): omitted or
+         *     `lift=false` suspends the account; `lift=true` lifts an existing suspension
+         *     (TC-157).
+         */
+        SuspendRequest: {
+            /**
+             * Lift
+             * @default false
+             */
+            lift: boolean;
+        };
+        /**
+         * SuspendResponse
+         * @description 200 body of `POST /moderation/users/{id}/suspend` (AC-050, AC-051): the target
+         *     account's id and its suspension state after this call. Open only to an admin or
+         *     moderator (NFR-006).
+         */
+        SuspendResponse: {
+            /** Userid */
+            userId: string;
+            /** Issuspended */
+            isSuspended: boolean;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -1037,6 +1085,13 @@ export interface operations {
             };
             /** @description Incorrect email or password. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This account has been suspended. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2017,6 +2072,62 @@ export interface operations {
                 content?: never;
             };
             /** @description No post exists with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    suspend_user_moderation_users__id__suspend_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuspendRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuspendResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only an admin or moderator can open the moderation queue. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No member exists with this username. */
             404: {
                 headers: {
                     [name: string]: unknown;

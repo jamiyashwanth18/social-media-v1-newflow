@@ -23,7 +23,13 @@ from app.auth import (
     revoke_session,
     verify_password,
 )
-from app.errors import EMAIL_OR_USERNAME_TAKEN, INVALID_CREDENTIALS, NOT_SIGNED_IN, WEAK_PASSWORD
+from app.errors import (
+    ACCOUNT_SUSPENDED,
+    EMAIL_OR_USERNAME_TAKEN,
+    INVALID_CREDENTIALS,
+    NOT_SIGNED_IN,
+    WEAK_PASSWORD,
+)
 from app.models import User, UserSession
 from app.routers.auth import _is_strong_password, register
 from app.schemas import LoginRequest, RegisterRequest
@@ -151,7 +157,7 @@ def test_ac005_rejects_an_unknown_email_with_the_same_generic_message(
     assert excinfo.value.detail == INVALID_CREDENTIALS.detail
 
 
-def test_ac005_nfr005_rejects_a_suspended_account_with_the_same_generic_message(
+def test_ac051_rejects_a_suspended_account_with_a_message_naming_the_reason(
     db_session: Session,
 ) -> None:
     _member(db_session, is_suspended=True)
@@ -159,8 +165,8 @@ def test_ac005_nfr005_rejects_a_suspended_account_with_the_same_generic_message(
     with pytest.raises(HTTPException) as excinfo:
         login(LoginRequest(email="diego@example.com", password=_PASSWORD), db_session)
 
-    assert excinfo.value.status_code == INVALID_CREDENTIALS.status_code
-    assert excinfo.value.detail == INVALID_CREDENTIALS.detail
+    assert excinfo.value.status_code == ACCOUNT_SUSPENDED.status_code
+    assert excinfo.value.detail == ACCOUNT_SUSPENDED.detail
 
 
 def test_ac006_nfr004_logout_revokes_the_session(db_session: Session) -> None:
