@@ -92,9 +92,17 @@ NOT_REPLY_OWNER = HTTPException(
     "You can only delete your own replies.",
 )
 
-# AC-048 / NFR-006: GET /moderation/reports where the caller is signed in but is not
-# an admin or moderator.
+# AC-048 / NFR-006: GET /moderation/reports, POST /moderation/posts/{id}/remove and
+# POST /moderation/users/{id}/suspend where the caller is signed in but is not an
+# admin or moderator.
 NOT_MODERATOR = HTTPException(
     status.HTTP_403_FORBIDDEN,
     "Only an admin or moderator can open the moderation queue.",
+)
+
+# AC-051: POST /auth/login for an account an admin/moderator has suspended. Unlike a
+# wrong email or password (INVALID_CREDENTIALS), this names the reason.
+ACCOUNT_SUSPENDED = HTTPException(
+    status.HTTP_403_FORBIDDEN,
+    "This account has been suspended.",
 )

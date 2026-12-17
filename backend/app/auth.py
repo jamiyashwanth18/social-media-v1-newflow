@@ -18,11 +18,11 @@ from uuid import uuid4
 import bcrypt
 from fastapi import APIRouter, Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.errors import INVALID_CREDENTIALS, NOT_SIGNED_IN
+from app.errors import ACCOUNT_SUSPENDED, INVALID_CREDENTIALS, NOT_SIGNED_IN
 from app.models import User, UserSession
 from app.schemas import CurrentUser, LoginRequest, LoginResponse
 
@@ -118,6 +118,17 @@ def revoke_session(db: Session, token: str) -> None:
         db.commit()
 
 
+def revoke_user_sessions(db: Session, user_id: str) -> None:
+    """AC-050/NFR-004: end every active session of `user_id` at once, so a member an
+    admin/moderator suspends is signed out everywhere immediately. Does not commit:
+    the caller commits alongside the rest of its change."""
+    db.execute(
+        update(UserSession)
+        .where(UserSession.user_id == user_id, UserSession.revoked_at.is_(None))
+        .values(revoked_at=dt.datetime.now(dt.UTC))
+    )
+
+
 def _as_aware(value: dt.datetime) -> dt.datetime:
     return value if value.tzinfo is not None else value.replace(tzinfo=dt.UTC)
 
@@ -178,15 +189,20 @@ def _current_user(user: User) -> CurrentUser:
 
 @router.post(
     "/login",
-    responses={INVALID_CREDENTIALS.status_code: {"description": INVALID_CREDENTIALS.detail}},
+    responses={
+        INVALID_CREDENTIALS.status_code: {"description": INVALID_CREDENTIALS.detail},
+        ACCOUNT_SUSPENDED.status_code: {"description": ACCOUNT_SUSPENDED.detail},
+    },
 )
 def login(body: LoginRequest, db: Annotated[Session, Depends(get_db)]) -> LoginResponse:
-    """AC-004: sign in with a correct email and password. AC-005/NFR-005: a wrong email,
-    a wrong password and a suspended account (NFR-004) all get the same generic error,
-    so none of them is revealed to the caller."""
+    """AC-004: sign in with a correct email and password. AC-005: a wrong email or a
+    wrong password gets the same generic error, so neither is revealed to the caller.
+    AC-051: a suspended account gets its own message instead, naming the reason."""
     user = find_user(db, body.email.strip())
-    if user is None or user.is_suspended or not verify_password(body.password, user.password_hash):
+    if user is None or not verify_password(body.password, user.password_hash):
         raise INVALID_CREDENTIALS
+    if user.is_suspended:
+        raise ACCOUNT_SUSPENDED
     token = issue_session(db, user)
     db.commit()
     return LoginResponse(user=_current_user(user), token=token)

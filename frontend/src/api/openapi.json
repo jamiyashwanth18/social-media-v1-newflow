@@ -12,7 +12,7 @@
           "Auth"
         ],
         "summary": "Login",
-        "description": "AC-004: sign in with a correct email and password. AC-005/NFR-005: a wrong email,\na wrong password and a suspended account (NFR-004) all get the same generic error,\nso none of them is revealed to the caller.",
+        "description": "AC-004: sign in with a correct email and password. AC-005: a wrong email or a\nwrong password gets the same generic error, so neither is revealed to the caller.\nAC-051: a suspended account gets its own message instead, naming the reason.",
         "operationId": "login_auth_login_post",
         "requestBody": {
           "content": {
@@ -37,6 +37,9 @@
           },
           "401": {
             "description": "Incorrect email or password."
+          },
+          "403": {
+            "description": "This account has been suspended."
           },
           "422": {
             "description": "Validation Error",
@@ -1202,6 +1205,73 @@
         }
       }
     },
+    "/moderation/users/{id}/suspend": {
+      "post": {
+        "tags": [
+          "Moderation"
+        ],
+        "summary": "Suspend User",
+        "description": "AC-050: suspend the account named by `id`, ending its active sessions\n(NFR-004) so it can no longer sign in or post. AC-051: `lift=true` lifts an\nexisting suspension instead, restoring its ability to sign in. AC-048/NFR-006:\nonly an admin or moderator may do this; a regular member is refused.",
+        "operationId": "suspend_user_moderation_users__id__suspend_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuspendRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuspendResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "403": {
+            "description": "Only an admin or moderator can open the moderation queue."
+          },
+          "404": {
+            "description": "No member exists with this username."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/notifications": {
       "get": {
         "tags": [
@@ -2187,6 +2257,37 @@
         ],
         "title": "ReportResponse",
         "description": "201 body of `POST /posts/{id}/report` (AC-045): confirms the report was recorded.\nReporting the same post again does not create a second entry in the moderation\nqueue (AC-046); the same report is returned instead of a duplicate."
+      },
+      "SuspendRequest": {
+        "properties": {
+          "lift": {
+            "type": "boolean",
+            "title": "Lift",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "SuspendRequest",
+        "description": "Body of `POST /moderation/users/{id}/suspend` (AC-050, AC-051): omitted or\n`lift=false` suspends the account; `lift=true` lifts an existing suspension\n(TC-157)."
+      },
+      "SuspendResponse": {
+        "properties": {
+          "userId": {
+            "type": "string",
+            "title": "Userid"
+          },
+          "isSuspended": {
+            "type": "boolean",
+            "title": "Issuspended"
+          }
+        },
+        "type": "object",
+        "required": [
+          "userId",
+          "isSuspended"
+        ],
+        "title": "SuspendResponse",
+        "description": "200 body of `POST /moderation/users/{id}/suspend` (AC-050, AC-051): the target\naccount's id and its suspension state after this call. Open only to an admin or\nmoderator (NFR-006)."
       },
       "ValidationError": {
         "properties": {

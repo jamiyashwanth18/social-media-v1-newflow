@@ -9,14 +9,16 @@ from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session, aliased
 
-from app.auth import ADMIN_ROLE, current_user
+from app.auth import ADMIN_ROLE, current_user, revoke_user_sessions
 from app.database import get_db
-from app.errors import NOT_MODERATOR, NOT_SIGNED_IN, POST_NOT_FOUND
+from app.errors import NOT_MODERATOR, NOT_SIGNED_IN, POST_NOT_FOUND, USER_NOT_FOUND
 from app.models import Post, Report, User
 from app.schemas import (
     ModerationRemovePostResponse,
     ModerationReportItem,
     ModerationReportsResponse,
+    SuspendRequest,
+    SuspendResponse,
 )
 
 router = APIRouter(prefix="/moderation", tags=["Moderation"])
@@ -103,3 +105,34 @@ def remove_post(
         report_id=report.id if report else None,
         report_resolved=report is not None,
     )
+
+
+@router.post(
+    "/users/{id}/suspend",
+    responses={
+        NOT_SIGNED_IN.status_code: {"description": NOT_SIGNED_IN.detail},
+        NOT_MODERATOR.status_code: {"description": NOT_MODERATOR.detail},
+        USER_NOT_FOUND.status_code: {"description": USER_NOT_FOUND.detail},
+    },
+)
+def suspend_user(
+    id: Annotated[str, Path()],
+    body: SuspendRequest,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> SuspendResponse:
+    """AC-050: suspend the account named by `id`, ending its active sessions
+    (NFR-004) so it can no longer sign in or post. AC-051: `lift=true` lifts an
+    existing suspension instead, restoring its ability to sign in. AC-048/NFR-006:
+    only an admin or moderator may do this; a regular member is refused.
+    """
+    if user.role != ADMIN_ROLE:
+        raise NOT_MODERATOR
+    target = db.get(User, id)
+    if target is None:
+        raise USER_NOT_FOUND
+    target.is_suspended = not body.lift
+    if not body.lift:
+        revoke_user_sessions(db, target.id)
+    db.commit()
+    return SuspendResponse(user_id=target.id, is_suspended=target.is_suspended)

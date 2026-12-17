@@ -350,3 +350,21 @@ class ModerationRemovePostResponse(ApiModel):
     removed_at: datetime
     report_id: str | None
     report_resolved: bool
+
+
+class SuspendRequest(ApiModel):
+    """Body of `POST /moderation/users/{id}/suspend` (AC-050, AC-051): omitted or
+    `lift=false` suspends the account; `lift=true` lifts an existing suspension
+    (TC-157)."""
+
+    lift: bool = False
+
+
+class SuspendResponse(ApiModel):
+    """200 body of `POST /moderation/users/{id}/suspend` (AC-050, AC-051): the target
+    account's id and its suspension state after this call. Open only to an admin or
+    moderator (NFR-006).
+    """
+
+    user_id: str
+    is_suspended: bool
