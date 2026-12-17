@@ -194,6 +194,17 @@ class HomeFeedResponse(ApiModel):
     next_page: int | None
 
 
+class ExploreFeedResponse(ApiModel):
+    """200 body of `GET /feed/explore` (AC-032, AC-033, AC-034): recent public posts
+    from across the service, newest first, 20 per page. Open to signed-in members and
+    signed-out visitors alike (AC-033). `next_page` is the page number to request next,
+    or `null` when this is the last page.
+    """
+
+    items: list[PostSummary]
+    next_page: int | None
+
+
 class LikeResponse(ApiModel):
     """Body of `POST /posts/{id}/like` (201 the first time, 200 when the caller had
     already liked it, AC-037) and of `DELETE /posts/{id}/like` (200, AC-036): the

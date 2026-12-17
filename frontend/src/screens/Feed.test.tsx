@@ -11,11 +11,27 @@ vi.mock("@/api/client", () => ({
   api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() },
 }));
 
-function mockHomeFeed(
-  items: { id: string; text: string; publishedAt: string }[],
-  nextPage: number | null = null,
-) {
-  vi.mocked(api.GET).mockResolvedValue(apiOk({ items, nextPage }));
+type FeedItem = { id: string; text: string; publishedAt: string };
+
+// Routes each GET by path, so a test that only cares about one feed does not have to
+// predict how many times the other feed is called, or in what order.
+function mockFeeds(responses: {
+  home?: { items: FeedItem[]; nextPage: number | null };
+  explore?: { items: FeedItem[]; nextPage: number | null };
+}) {
+  vi.mocked(api.GET).mockImplementation(async (path: string) => {
+    if (path === "/feed/home") return apiOk(responses.home ?? { items: [], nextPage: null });
+    if (path === "/feed/explore") return apiOk(responses.explore ?? { items: [], nextPage: null });
+    return apiOk({ items: [], nextPage: null });
+  });
+}
+
+function mockHomeFeed(items: FeedItem[], nextPage: number | null = null) {
+  mockFeeds({ home: { items, nextPage } });
+}
+
+function mockExploreFeed(items: FeedItem[], nextPage: number | null = null) {
+  mockFeeds({ explore: { items, nextPage } });
 }
 
 const mockNavigate = vi.hoisted(() => vi.fn());
@@ -241,11 +257,7 @@ describe("Feed home feed", () => {
     ).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Browse explore" }));
-    expect(
-      await screen.findByText(
-        "Every recipe that says rest for 20 minutes really means go and do the dishes.",
-      ),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Explore is quiet right now")).toBeInTheDocument();
   });
 
   it("[AC-031] shows a control to load the next page and appends the posts it returns", async () => {
@@ -275,6 +287,78 @@ describe("Feed home feed", () => {
     expect(api.GET).toHaveBeenNthCalledWith(2, "/feed/home", {
       params: { query: { page: 2 } },
     });
+    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+  });
+});
+
+describe("Feed explore timeline", () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("[AC-032] shows recent public posts in the order GET /feed/explore returns them", async () => {
+    mockExploreFeed([
+      {
+        id: "e-2",
+        text: "Second most recent public thought.",
+        publishedAt: "2026-12-17T15:00:00Z",
+      },
+      { id: "e-1", text: "An older public thought.", publishedAt: "2026-12-16T10:00:00Z" },
+    ]);
+
+    renderScreen();
+    await userEvent.click(screen.getByRole("button", { name: "Explore" }));
+
+    const list = await screen.findByTestId("explore-feed-list");
+    const items = within(list).getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveTextContent("Second most recent public thought.");
+    expect(items[1]).toHaveTextContent("An older public thought.");
+    expect(api.GET).toHaveBeenCalledWith("/feed/explore", { params: { query: { page: 1 } } });
+  });
+
+  it("[AC-033] a signed-out visitor lands on explore and can browse it without signing in", async () => {
+    mockExploreFeed([
+      { id: "e-1", text: "Public for everyone.", publishedAt: "2026-12-17T15:00:00Z" },
+    ]);
+
+    renderScreen();
+    await userEvent.click(screen.getByRole("button", { name: "Visitor view" }));
+
+    expect(await screen.findByText("Public for everyone.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Post thought" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Home" })).not.toBeInTheDocument();
+  });
+
+  it("[AC-034] shows a control to load the next page and appends the posts it returns", async () => {
+    vi.mocked(api.GET).mockImplementation(async (path: string, options?: unknown) => {
+      if (path === "/feed/home") return apiOk({ items: [], nextPage: null });
+      const page =
+        (options as { params?: { query?: { page?: number } } } | undefined)?.params?.query?.page ??
+        1;
+      if (page === 1) {
+        return apiOk({
+          items: [{ id: "e-1", text: "First page post.", publishedAt: "2026-12-17T15:00:00Z" }],
+          nextPage: 2,
+        });
+      }
+      return apiOk({
+        items: [{ id: "e-2", text: "Second page post.", publishedAt: "2026-12-16T15:00:00Z" }],
+        nextPage: null,
+      });
+    });
+
+    renderScreen();
+    await userEvent.click(screen.getByRole("button", { name: "Explore" }));
+
+    expect(await screen.findByText("First page post.")).toBeInTheDocument();
+    const loadMore = screen.getByRole("button", { name: "Load more" });
+
+    await userEvent.click(loadMore);
+
+    expect(await screen.findByText("Second page post.")).toBeInTheDocument();
+    expect(screen.getByText("First page post.")).toBeInTheDocument();
+    expect(api.GET).toHaveBeenCalledWith("/feed/explore", { params: { query: { page: 2 } } });
     expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
   });
 });

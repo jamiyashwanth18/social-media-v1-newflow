@@ -811,6 +811,51 @@
         }
       }
     },
+    "/feed/explore": {
+      "get": {
+        "tags": [
+          "Feed"
+        ],
+        "summary": "Get Explore Feed",
+        "description": "AC-032: recent public posts from across the service, newest first, regardless\nof who the caller follows. AC-033: open to a signed-out visitor, no session\nrequired. AC-034: 20 posts per page, with `next_page` pointing at the next page.",
+        "operationId": "get_explore_feed_feed_explore_get",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExploreFeedResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -884,6 +929,35 @@
         ],
         "title": "CurrentUser",
         "description": "The signed-in member: what GET /auth/me returns, and the `user` of a login\nresponse. Never carries the password or its hash."
+      },
+      "ExploreFeedResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PostSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "nextPage": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextpage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "nextPage"
+        ],
+        "title": "ExploreFeedResponse",
+        "description": "200 body of `GET /feed/explore` (AC-032, AC-033, AC-034): recent public posts\nfrom across the service, newest first, 20 per page. Open to signed-in members and\nsigned-out visitors alike (AC-033). `next_page` is the page number to request next,\nor `null` when this is the last page."
       },
       "FollowResponse": {
         "properties": {

@@ -26,84 +26,6 @@ function formatPublishedAt(iso) {
   return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
-const EXPLORE_POSTS = [
-  {
-    id: "e-902",
-    display_name: "Hana Kimura",
-    username: "hanakimura",
-    content:
-      "Watched a stranger teach another stranger to parallel park outside the market for ten minutes. Faith restored.",
-    age: "6m",
-    likes: 102,
-    liked: false,
-    replies: 14,
-    is_edited: false,
-    mine: false,
-  },
-  {
-    id: "e-899",
-    display_name: "Oliver Brandt",
-    username: "obrandt",
-    content: "Every recipe that says rest for 20 minutes really means go and do the dishes.",
-    age: "22m",
-    likes: 58,
-    liked: false,
-    replies: 6,
-    is_edited: false,
-    mine: false,
-  },
-  {
-    id: "e-896",
-    display_name: "Fatima El Idrissi",
-    username: "fatimazel",
-    content:
-      "Finished the thesis draft at 2am and the only one awake to tell was the cat. She was unmoved.",
-    age: "40m",
-    likes: 211,
-    liked: true,
-    replies: 23,
-    is_edited: true,
-    mine: false,
-  },
-  {
-    id: "e-893",
-    display_name: "Jonas Weill",
-    username: "jonasweill",
-    content: "The city put a bench where the bus shelter used to be. Same wait, worse weather.",
-    age: "1h",
-    likes: 17,
-    liked: false,
-    replies: 2,
-    is_edited: false,
-    mine: false,
-  },
-  {
-    id: "e-888",
-    display_name: "Clara Mendes",
-    username: "claramendes",
-    content:
-      "I keep a list of sentences I wish I had written. It is longer than anything I have written.",
-    age: "2h",
-    likes: 88,
-    liked: false,
-    replies: 11,
-    is_edited: false,
-    mine: false,
-  },
-  {
-    id: "e-881",
-    display_name: "Samuel Adeyemi",
-    username: "sadeyemi",
-    content: "Six months of bad sketches before one good one. Nobody posts the six months.",
-    age: "3h",
-    likes: 140,
-    liked: false,
-    replies: 19,
-    is_edited: false,
-    mine: false,
-  },
-];
-
 // AC-029/030/031 fetch the home feed from GET /feed/home, but until that resolves (or
 // if it ever fails) the member's own recent posts and the people they follow stay
 // visible here, same as the rest of the feed's card list.
@@ -136,42 +58,11 @@ const HOME_SEED = [
   },
 ];
 
-const EXPLORE_OLDER = [
-  {
-    id: "e-874",
-    display_name: "Rosa Lindqvist",
-    username: "rosalind",
-    content:
-      "Put the phone in a drawer for a day. Found out I check the weather eleven times out of pure habit.",
-    age: "Tue",
-    likes: 45,
-    liked: false,
-    replies: 7,
-    is_edited: false,
-    mine: false,
-  },
-  {
-    id: "e-870",
-    display_name: "Kwame Mensah",
-    username: "kwamem",
-    content:
-      "My grandmother answers every question with a story. It takes longer and it is always the right answer.",
-    age: "Tue",
-    likes: 167,
-    liked: false,
-    replies: 21,
-    is_edited: false,
-    mine: false,
-  },
-];
-
 export default function Screen() {
   const navigate = useNavigate();
   const [tab, setTab] = React.useState("home");
-  const [state, setState] = React.useState("ready");
   const [signedIn, setSignedIn] = React.useState(true);
-  const [lists, setLists] = React.useState({ home: HOME_SEED, explore: EXPLORE_POSTS });
-  const [loadedOlder, setLoadedOlder] = React.useState({ explore: false });
+  const [lists, setLists] = React.useState({ home: HOME_SEED, explore: [] });
   const [draft, setDraft] = React.useState("");
   const [composeError, setComposeError] = React.useState("");
   const [posting, setPosting] = React.useState(false);
@@ -222,6 +113,61 @@ export default function Screen() {
   React.useEffect(() => {
     void loadHomeFeed(1);
   }, [loadHomeFeed]);
+
+  // AC-032, AC-033, AC-034: the public explore timeline, fetched from GET
+  // /feed/explore, newest first, open to a signed-out visitor and a signed-in
+  // member alike. 20 posts per page, with a "Load more" control for the next page.
+  const [explorePage, setExplorePage] = React.useState(1);
+  const [exploreNextPage, setExploreNextPage] = React.useState(null);
+  const [exploreLoadingMore, setExploreLoadingMore] = React.useState(false);
+  const [exploreStatus, setExploreStatus] = React.useState("loading");
+  const [exploreLoaded, setExploreLoaded] = React.useState(false);
+
+  const loadExploreFeed = React.useCallback(async (pageNumber) => {
+    if (pageNumber > 1) {
+      setExploreLoadingMore(true);
+    } else {
+      setExploreStatus("loading");
+    }
+    const result = await api.GET("/feed/explore", { params: { query: { page: pageNumber } } });
+    const data = result && result.data;
+    const error = result && result.error;
+    if (pageNumber > 1) setExploreLoadingMore(false);
+    if (error || !data) {
+      setExploreStatus("error");
+      return;
+    }
+    const mapped = data.items.map((item) => ({
+      id: item.id,
+      display_name: "",
+      username: "",
+      content: item.text,
+      age: formatPublishedAt(item.publishedAt),
+      likes: 0,
+      liked: false,
+      replies: 0,
+      is_edited: false,
+      mine: false,
+    }));
+    setLists((l) => ({ ...l, explore: pageNumber === 1 ? mapped : l.explore.concat(mapped) }));
+    setExploreNextPage(data.nextPage);
+    setExplorePage(pageNumber);
+    setExploreStatus("ready");
+  }, []);
+
+  // Fetched the first time the explore tab is in view, whether that is the signed-out
+  // visitor's only tab or a signed-in member switching over from home.
+  React.useEffect(() => {
+    if (tab === "explore" && !exploreLoaded) {
+      setExploreLoaded(true);
+      void loadExploreFeed(1);
+    }
+  }, [tab, exploreLoaded, loadExploreFeed]);
+
+  // AC-033: a signed-out visitor has no home tab, so explore is where they land.
+  React.useEffect(() => {
+    if (!signedIn) setTab("explore");
+  }, [signedIn]);
 
   const homeCards = lists.home;
   const explorePosts = lists.explore;
@@ -860,7 +806,7 @@ export default function Screen() {
               ) : null}
             </>
           )
-        ) : state === "loading" ? (
+        ) : exploreStatus === "loading" ? (
           <div className="mt-2" aria-busy="true" aria-live="polite">
             <p className="py-6 text-sm" style={metaStyle}>
               Loading the latest posts.
@@ -888,7 +834,7 @@ export default function Screen() {
               </div>
             ))}
           </div>
-        ) : state === "error" ? (
+        ) : exploreStatus === "error" ? (
           <div
             className="mt-8 rounded-[6px] p-6"
             style={{ backgroundColor: SURFACE, border: "1px solid " + HAIR }}
@@ -911,12 +857,12 @@ export default function Screen() {
                 border: "1px solid " + HAIR,
                 borderRadius: brand.radius,
               }}
-              onClick={() => setState("ready")}
+              onClick={() => void loadExploreFeed(1)}
             >
               Try loading again
             </Button>
           </div>
-        ) : state === "empty" || explorePosts.length === 0 ? (
+        ) : explorePosts.length === 0 ? (
           <div className="mt-8">
             <Empty
               title="Explore is quiet right now"
@@ -925,16 +871,12 @@ export default function Screen() {
           </div>
         ) : (
           <>
-            <ul role="list" className="mt-2">
+            <ul role="list" className="mt-2" data-testid="explore-feed-list">
               {explorePosts.map(renderCard)}
             </ul>
 
-            <div className="py-8 text-center" style={{ borderTop: "1px solid " + HAIR }}>
-              {loadedOlder.explore ? (
-                <p className="text-sm" style={metaStyle}>
-                  That is everything from the past week.
-                </p>
-              ) : (
+            {exploreNextPage ? (
+              <div className="py-8 text-center" style={{ borderTop: "1px solid " + HAIR }}>
                 <Button
                   className="vt-focus min-h-11 px-6 text-sm"
                   style={{
@@ -943,15 +885,13 @@ export default function Screen() {
                     border: "1px solid " + HAIR,
                     borderRadius: brand.radius,
                   }}
-                  onClick={() => {
-                    setLists((l) => ({ ...l, explore: l.explore.concat(EXPLORE_OLDER) }));
-                    setLoadedOlder((o) => ({ ...o, explore: true }));
-                  }}
+                  disabled={exploreLoadingMore}
+                  onClick={() => void loadExploreFeed(explorePage + 1)}
                 >
-                  Load older posts
+                  {exploreLoadingMore ? "Loading…" : "Load more"}
                 </Button>
-              )}
-            </div>
+              </div>
+            ) : null}
           </>
         )}
 
@@ -961,11 +901,8 @@ export default function Screen() {
           </p>
           <div className="mt-2 flex flex-wrap gap-1">
             {[
-              { k: "ready", l: "Explore: live feed", s: true },
-              { k: "loading", l: "Explore: loading", s: true },
-              { k: "empty", l: "Explore: empty", s: true },
-              { k: "error", l: "Explore: timed out", s: true },
-              { k: "ready", l: "Visitor view", s: false },
+              { l: "Member view", s: true },
+              { l: "Visitor view", s: false },
             ].map((o) => (
               <button
                 key={o.l}
@@ -973,9 +910,7 @@ export default function Screen() {
                 className={iconBtn("text-xs")}
                 style={{ color: brand.neutralColor }}
                 onClick={() => {
-                  setState(o.k);
                   setSignedIn(o.s);
-                  setTab("explore");
                   setGate("");
                 }}
               >
