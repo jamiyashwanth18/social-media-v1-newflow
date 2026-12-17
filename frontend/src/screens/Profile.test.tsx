@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import { apiError, apiOk } from "@/api/test-responses";
-import { clearSessionToken } from "@/lib/api";
+import { clearSessionToken, setSessionToken } from "@/lib/api";
 import Screen from "./Profile";
 
 vi.mock("@/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn() } }));
@@ -177,5 +177,62 @@ describe("Profile screen", () => {
 
     expect(await screen.findByText("That bio is too long.")).toBeInTheDocument();
     expect(screen.getByTestId("bio-input")).toBeInTheDocument();
+  });
+
+  it("[AC-026] follows the member, increases the follower count and shows Following", async () => {
+    setSessionToken(crypto.randomUUID());
+    vi.mocked(api.GET).mockImplementation((path) => {
+      if (path === "/users/{username}") return Promise.resolve(apiOk(PROFILE));
+      if (path === "/auth/me")
+        return Promise.resolve(
+          apiOk({ id: "u-2", email: "viewer@example.com", username: "viewer", role: "member" }),
+        );
+      return Promise.resolve(apiOk({ items: [], page: 1, hasMore: false }));
+    });
+    vi.mocked(api.POST).mockResolvedValue(apiOk({ followedUserId: "elinore" }, 201));
+
+    renderScreen();
+
+    const followBtn = await screen.findByTestId("follow-btn");
+    expect(screen.getByTestId("followers-count")).toHaveTextContent("1284 followers");
+
+    await userEvent.click(followBtn);
+
+    expect(await screen.findByText("Following")).toBeInTheDocument();
+    expect(screen.getByTestId("followers-count")).toHaveTextContent("1285 followers");
+    expect(vi.mocked(api.POST)).toHaveBeenCalledWith(
+      "/users/{id}/follow",
+      expect.objectContaining({ params: { path: { id: "elinore" } } }),
+    );
+  });
+
+  it("[AC-027] hides the follow control on the signed-in member's own profile", async () => {
+    setSessionToken(crypto.randomUUID());
+    vi.mocked(api.GET).mockImplementation((path) => {
+      if (path === "/users/{username}") return Promise.resolve(apiOk(PROFILE));
+      if (path === "/auth/me")
+        return Promise.resolve(
+          apiOk({ id: "u-1", email: "elinore@example.com", username: "elinore", role: "member" }),
+        );
+      return Promise.resolve(apiOk({ items: [], page: 1, hasMore: false }));
+    });
+
+    renderScreen();
+
+    expect(await screen.findByText("Elinore Vance")).toBeInTheDocument();
+    expect(screen.queryByTestId("follow-btn")).not.toBeInTheDocument();
+  });
+
+  it("[AC-027] hides the follow control when the visitor is signed out", async () => {
+    clearSessionToken();
+    vi.mocked(api.GET).mockImplementation((path) => {
+      if (path === "/users/{username}") return Promise.resolve(apiOk(PROFILE));
+      return Promise.resolve(apiOk({ items: [], page: 1, hasMore: false }));
+    });
+
+    renderScreen();
+
+    expect(await screen.findByText("Elinore Vance")).toBeInTheDocument();
+    expect(screen.queryByTestId("follow-btn")).not.toBeInTheDocument();
   });
 });

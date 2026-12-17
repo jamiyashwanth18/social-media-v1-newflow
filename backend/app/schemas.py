@@ -126,3 +126,12 @@ class ProfilePostsResponse(ApiModel):
     items: list[PostSummary]
     page: int
     has_more: bool
+
+
+class FollowResponse(ApiModel):
+    """201 body of `POST /users/{id}/follow` (AC-026): confirms who is now followed.
+    The follower and following counts themselves are read back from `GET
+    /users/{username}`, so this does not repeat them.
+    """
+
+    followed_user_id: str

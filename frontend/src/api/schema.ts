@@ -98,8 +98,7 @@ export interface paths {
          * @description AC-011: the member's username, display name, bio and follow counts. AC-012: no
          *     sign-in required.
          *
-         *     US-005 owns the `follows` table; until it exists, the counts this story does not
-         *     show are reported as zero.
+         *     US-011 owns the `follows` table the counts below come from.
          */
         get: operations["get_profile_users__username__get"];
         put?: never;
@@ -125,6 +124,29 @@ export interface paths {
         get: operations["get_profile_posts_users__username__posts_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{id}/follow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Follow User
+         * @description AC-026: the signed-in caller follows the member named by `id`, their follower
+         *     count increases by one and the caller's home feed includes their future posts
+         *     (the feed itself reads this `follows` table; no other story-owned behaviour
+         *     changes here). AC-027: following the caller's own `id` is refused.
+         */
+        post: operations["follow_user_users__id__follow_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -197,6 +219,16 @@ export interface components {
             username?: string | null;
             /** Role */
             role: string;
+        };
+        /**
+         * FollowResponse
+         * @description 201 body of `POST /users/{id}/follow` (AC-026): confirms who is now followed.
+         *     The follower and following counts themselves are read back from `GET
+         *     /users/{username}`, so this does not repeat them.
+         */
+        FollowResponse: {
+            /** Followeduserid */
+            followedUserId: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -546,6 +578,65 @@ export interface operations {
             };
             /** @description No member exists with this username. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    follow_user_users__id__follow_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowResponse"];
+                };
+            };
+            /** @description You cannot follow your own profile. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No member exists with this username. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You already follow this member. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

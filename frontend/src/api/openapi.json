@@ -147,7 +147,7 @@
           "Users"
         ],
         "summary": "Get Profile",
-        "description": "AC-011: the member's username, display name, bio and follow counts. AC-012: no\nsign-in required.\n\nUS-005 owns the `follows` table; until it exists, the counts this story does not\nshow are reported as zero.",
+        "description": "AC-011: the member's username, display name, bio and follow counts. AC-012: no\nsign-in required.\n\nUS-011 owns the `follows` table the counts below come from.",
         "operationId": "get_profile_users__username__get",
         "parameters": [
           {
@@ -230,6 +230,66 @@
           },
           "404": {
             "description": "No member exists with this username."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/{id}/follow": {
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Follow User",
+        "description": "AC-026: the signed-in caller follows the member named by `id`, their follower\ncount increases by one and the caller's home feed includes their future posts\n(the feed itself reads this `follows` table; no other story-owned behaviour\nchanges here). AC-027: following the caller's own `id` is refused.",
+        "operationId": "follow_user_users__id__follow_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FollowResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "404": {
+            "description": "No member exists with this username."
+          },
+          "400": {
+            "description": "You cannot follow your own profile."
+          },
+          "409": {
+            "description": "You already follow this member."
           },
           "422": {
             "description": "Validation Error",
@@ -348,6 +408,20 @@
         ],
         "title": "CurrentUser",
         "description": "The signed-in member: what GET /auth/me returns, and the `user` of a login\nresponse. Never carries the password or its hash."
+      },
+      "FollowResponse": {
+        "properties": {
+          "followedUserId": {
+            "type": "string",
+            "title": "Followeduserid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "followedUserId"
+        ],
+        "title": "FollowResponse",
+        "description": "201 body of `POST /users/{id}/follow` (AC-026): confirms who is now followed.\nThe follower and following counts themselves are read back from `GET\n/users/{username}`, so this does not repeat them."
       },
       "HTTPValidationError": {
         "properties": {

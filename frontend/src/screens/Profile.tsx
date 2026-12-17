@@ -4,6 +4,7 @@ import { useParams } from "react-router-dom";
 import { Avatar, Button, Empty, Input, Label, Textarea } from "@/lib/ui";
 import { brand } from "@/lib/brand";
 import { api } from "@/api/client";
+import { getSessionToken } from "@/lib/api";
 import type { components } from "@/api/schema";
 
 type ProfileResponse = components["schemas"]["ProfileResponse"];
@@ -46,6 +47,14 @@ export default function Screen() {
   const [bioInput, setBioInput] = React.useState("");
   const [saving, setSaving] = React.useState(false);
   const [saveError, setSaveError] = React.useState("");
+
+  // AC-027: the follow control is hidden on the signed-in member's own profile, so we
+  // need to know who is signed in. A signed-out visitor (AC-012) has no session token,
+  // so `currentUsername` stays null and the control never shows.
+  const [currentUsername, setCurrentUsername] = React.useState<string | null>(null);
+  const [following, setFollowing] = React.useState(false);
+  const [followPending, setFollowPending] = React.useState(false);
+  const [followError, setFollowError] = React.useState("");
 
   const loadProfile = React.useCallback(async (name: string) => {
     setProfileLoading(true);
@@ -98,8 +107,17 @@ export default function Screen() {
       if (routeUsername) {
         setUsername(routeUsername);
         setPage(1);
+        setFollowing(false);
+        setFollowError("");
         void loadProfile(routeUsername);
         void loadPosts(routeUsername, 1);
+
+        if (!getSessionToken()) {
+          setCurrentUsername(null);
+          return;
+        }
+        const { data: me } = await api.GET("/auth/me");
+        if (!cancelled) setCurrentUsername(me?.username ?? null);
         return;
       }
 
@@ -114,6 +132,7 @@ export default function Screen() {
         return;
       }
       setUsername(data.username);
+      setCurrentUsername(data.username);
       setPage(1);
       void loadProfile(data.username);
       void loadPosts(data.username, 1);
@@ -162,6 +181,24 @@ export default function Screen() {
     setEditing(false);
   }
 
+  const handleFollow = React.useCallback(async () => {
+    if (!profile) return;
+    setFollowPending(true);
+    setFollowError("");
+    const { data, error } = await api.POST("/users/{id}/follow", {
+      params: { path: { id: profile.username } },
+    });
+    setFollowPending(false);
+    if (error || !data) {
+      setFollowError("Something went wrong. Try again.");
+      return;
+    }
+    setFollowing(true);
+    setProfile((current) =>
+      current ? { ...current, followersCount: current.followersCount + 1 } : current,
+    );
+  }, [profile]);
+
   const panel = {
     backgroundColor: SURFACE,
     border: "1px solid " + HAIR,
@@ -196,13 +233,32 @@ export default function Screen() {
               <p className="mt-1 text-sm" style={{ color: brand.accentColor }}>
                 @{profile.username}
               </p>
+              <p data-testid="followers-count" className="mt-1 text-sm">
+                {profile.followersCount} followers
+              </p>
             </div>
             {isOwnProfile && !editing ? (
               <Button variant="secondary" data-testid="edit-profile-btn" onClick={startEditing}>
                 Edit profile
               </Button>
             ) : null}
+            {!isOwnProfile && currentUsername && currentUsername !== profile.username ? (
+              <Button
+                data-testid="follow-btn"
+                className="ml-auto"
+                disabled={followPending || following}
+                onClick={() => void handleFollow()}
+              >
+                {following ? "Following" : "Follow"}
+              </Button>
+            ) : null}
           </header>
+
+          {followError ? (
+            <p role="alert" className="mt-2 text-sm">
+              {followError}
+            </p>
+          ) : null}
 
           {isOwnProfile && editing ? (
             <form
