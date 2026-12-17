@@ -8,10 +8,10 @@ different origins once deployed, so the token travels in the response body and c
 back as `Authorization: Bearer <token>`, never as a cookie.
 """
 
+import datetime as dt
 import hashlib
 import os
 import secrets
-from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 from uuid import uuid4
 
@@ -71,7 +71,7 @@ def ensure_user(session: Session, *, email: str, password: str, role: str) -> bo
     return True
 
 
-def _idle_timeout() -> timedelta:
+def _idle_timeout() -> dt.timedelta:
     """NFR-003: the configured idle-expiry period. Read fresh (not cached at import) so
     it can be tuned, including by a test, without restarting the process."""
     raw = os.getenv("SESSION_IDLE_TIMEOUT_MINUTES", str(_DEFAULT_IDLE_TIMEOUT_MINUTES))
@@ -79,7 +79,7 @@ def _idle_timeout() -> timedelta:
         minutes = float(raw)
     except ValueError:
         minutes = _DEFAULT_IDLE_TIMEOUT_MINUTES
-    return timedelta(minutes=minutes)
+    return dt.timedelta(minutes=minutes)
 
 
 def _hash_token(token: str) -> str:
@@ -95,7 +95,7 @@ def _find_session(db: Session, token: str) -> UserSession | None:
 def issue_session(db: Session, user: User) -> str:
     """Start a new session for `user` and return its bearer token (AC-004)."""
     token = secrets.token_urlsafe(32)
-    now = datetime.now(UTC)
+    now = dt.datetime.now(dt.UTC)
     db.add(
         UserSession(
             id=str(uuid4()),
@@ -114,12 +114,12 @@ def revoke_session(db: Session, token: str) -> None:
     session is left as it is: sign-out always succeeds for the caller."""
     record = _find_session(db, token)
     if record is not None and record.revoked_at is None:
-        record.revoked_at = datetime.now(UTC)
+        record.revoked_at = dt.datetime.now(dt.UTC)
         db.commit()
 
 
-def _as_aware(value: datetime) -> datetime:
-    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+def _as_aware(value: dt.datetime) -> dt.datetime:
+    return value if value.tzinfo is not None else value.replace(tzinfo=dt.UTC)
 
 
 def current_user(
@@ -134,7 +134,7 @@ def current_user(
     if record is None or record.revoked_at is not None:
         raise NOT_SIGNED_IN
 
-    now = datetime.now(UTC)
+    now = dt.datetime.now(dt.UTC)
     if now - _as_aware(record.last_seen_at) > _idle_timeout():
         # AC-007/NFR-003: idle beyond the configured period. End it so it cannot be
         # reused, and the caller must sign in again.
