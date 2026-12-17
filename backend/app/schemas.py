@@ -313,3 +313,26 @@ class FollowResponse(ApiModel):
     """
 
     followed_user_id: str
+
+
+class ModerationReportItem(ApiModel):
+    """One entry in the moderation queue (AC-047): the reported post's content, who
+    reported it, and the reason they gave, if any.
+    """
+
+    id: str
+    post_id: str
+    post_text: str
+    reporter_username: str
+    reason: str | None
+    created_at: datetime
+
+
+class ModerationReportsResponse(ApiModel):
+    """200 body of `GET /moderation/reports` (AC-047): the report queue, newest first,
+    one page at a time. Open only to an admin or moderator (AC-048, NFR-006).
+    """
+
+    items: list[ModerationReportItem]
+    page: int
+    has_more: bool

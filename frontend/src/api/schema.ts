@@ -411,6 +411,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/moderation/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Reports
+         * @description AC-047: reported posts with the reported content, who reported it, and any
+         *     reason given. AC-048 / NFR-006: only an admin or moderator may open this queue; a
+         *     regular member is refused.
+         */
+        get: operations["list_reports_moderation_reports_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/notifications": {
         parameters: {
             query?: never;
@@ -608,6 +630,41 @@ export interface components {
             displayName: string;
             /** Bio */
             bio: string;
+        };
+        /**
+         * ModerationReportItem
+         * @description One entry in the moderation queue (AC-047): the reported post's content, who
+         *     reported it, and the reason they gave, if any.
+         */
+        ModerationReportItem: {
+            /** Id */
+            id: string;
+            /** Postid */
+            postId: string;
+            /** Posttext */
+            postText: string;
+            /** Reporterusername */
+            reporterUsername: string;
+            /** Reason */
+            reason: string | null;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+        };
+        /**
+         * ModerationReportsResponse
+         * @description 200 body of `GET /moderation/reports` (AC-047): the report queue, newest first,
+         *     one page at a time. Open only to an admin or moderator (AC-048, NFR-006).
+         */
+        ModerationReportsResponse: {
+            /** Items */
+            items: components["schemas"]["ModerationReportItem"][];
+            /** Page */
+            page: number;
+            /** Hasmore */
+            hasMore: boolean;
         };
         /**
          * NotificationResponse
@@ -1820,6 +1877,51 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ExploreFeedResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_reports_moderation_reports_get: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModerationReportsResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only an admin or moderator can open the moderation queue. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
