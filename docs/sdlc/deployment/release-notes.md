@@ -3,6 +3,17 @@
 > Maintained by QuorQ AI SDLC. Text between `sdlc:auto` markers is regenerated; anything outside them is yours and is kept.
 
 <!-- sdlc:auto:start releases -->
+## ca61c6af2dc1 — 2026-12-17
+
+**Commit:** `ca61c6a`
+
+**Delivered:**
+- US-014: Browse recent posts in the explore timeline
+- US-015: Like and unlike a post
+- US-016: Reply to a post
+- US-017: Delete my own reply
+- US-019: Report a post
+
 ## 3a20d3713525 — 2026-12-17
 
 **Commit:** `3a20d37`
