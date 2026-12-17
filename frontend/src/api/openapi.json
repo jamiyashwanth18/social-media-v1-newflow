@@ -1,0 +1,2165 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Social media - v1",
+    "description": "Build a simple social media website where people can share their thoughts, only text",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/auth/login": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Login",
+        "description": "AC-004: correct credentials issue a session. AC-005, NFR-005: a wrong email and a\nwrong password both raise the exact same error, so neither reveals which was wrong.\nUS-022, AC-051: once the credentials are confirmed correct, a suspended account is\nrefused with its own message instead, rather than being signed in.",
+        "operationId": "login_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid credentials."
+          },
+          "403": {
+            "description": "This account has been suspended."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Me",
+        "operationId": "me_auth_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/auth/register": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Register",
+        "description": "AC-001: creates the account and signs the member in. AC-002: the email and the\nusername are each checked against the existing accounts, so the visitor is told\nwhich one is already in use. AC-003's password-strength and blank-field checks\nalready ran, in `RegisterRequest` (schemas.py), before this body runs.",
+        "operationId": "register_auth_register_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This email is already in use. / This username is already in use."
+          },
+          "422": {
+            "description": "Password does not meet the minimum strength rule. Or a required field was left blank."
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Logout",
+        "description": "AC-006, NFR-004: revokes the caller's current session, so the same token can no\nlonger reach a member-only page (GET /auth/me's `current_session` refuses a revoked\none). Returns 204 with no body: the caller only needs to know the call succeeded.",
+        "operationId": "logout_auth_logout_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Sign in first."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/users/{username}": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Get Profile",
+        "description": "AC-011, AC-012: the public profile for `username`. Follower/following counts\nare recomputed from the `follows` table on every call (AC-013, AC-014).",
+        "operationId": "get_profile_users__username__get",
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 50,
+              "title": "Username"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No profile exists for this username."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/{user_id}/follow": {
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Follow User",
+        "description": "AC-026: `current` follows the member named by `user_id`, if not already.\nAC-027: following one's own profile is rejected rather than silently accepted.",
+        "operationId": "follow_user_users__user_id__follow_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FollowResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No profile exists for this username."
+          },
+          "400": {
+            "description": "You cannot follow your own profile."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Unfollow User",
+        "description": "AC-028: `current` unfollows the member named by `user_id`. AC-028 also rejects\nthe call when `current` was not already following them, rather than silently\nsucceeding.",
+        "operationId": "unfollow_user_users__user_id__follow_delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FollowResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No profile exists for this username."
+          },
+          "400": {
+            "description": "You are not following this member."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/{username}/posts": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Get Profile Posts",
+        "description": "AC-011, AC-012: `username`'s posts, newest first, paginated. AC-049: a post an\nadmin/moderator has removed no longer appears here.",
+        "operationId": "get_profile_posts_users__username__posts_get",
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 50,
+              "title": "Username"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfilePostsResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No profile exists for this username."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account": {
+      "delete": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Delete Account",
+        "description": "AC-008, AC-009, NFR-004, NFR-007: permanently deletes `current`'s account and\ndata and ends every active session, including one opened on another device\n(NFR-004). Posts, replies, likes, reports, notifications and follow relationships\nare removed, both `current`'s own and any that reference a post of `current`'s\n(so no row is left pointing at a post about to be deleted). Once `current` is\ndeleted, `find_user` (app/auth.py) no longer finds it by email, so a later\nsign-in with the old credentials fails (AC-009).",
+        "operationId": "delete_account_account_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteAccountResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/account/profile": {
+      "patch": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Edit Profile",
+        "description": "AC-015: updates `current`'s display name and bio. AC-016's bio-length check\nalready ran, in `EditProfileRequest` (schemas.py), before this body runs.",
+        "operationId": "edit_profile_account_profile_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditProfileRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/posts": {
+      "post": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Create Post",
+        "description": "AC-017, AC-018, AC-019: publishes `current`'s post.",
+        "operationId": "create_post_posts_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostRead"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Enter some text for your post. / Post text exceeds the 500 character limit."
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/posts/{post_id}": {
+      "get": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Get Post",
+        "description": "AC-017: the post `post_id`, public to signed-in members and visitors alike.\nAC-049: a post an admin/moderator has removed is reported as not found.",
+        "operationId": "get_post_posts__post_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "title": "Post Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No post exists with this id."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Edit Post",
+        "description": "AC-020, AC-021, NFR-006: owner-only edit, marks the post as edited.",
+        "operationId": "edit_post_posts__post_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "title": "Post Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostEditRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostRead"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Enter some text for your post. / Post text exceeds the 500 character limit."
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "403": {
+            "description": "You are not permitted to edit this post."
+          },
+          "404": {
+            "description": "No post exists with this id."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Delete Post",
+        "description": "AC-022, AC-023, NFR-006: owner-only delete, removed from every feed.",
+        "operationId": "delete_post_posts__post_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "title": "Post Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletePostResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "403": {
+            "description": "You are not permitted to delete this post."
+          },
+          "404": {
+            "description": "No post exists with this id."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/posts/{post_id}/replies": {
+      "post": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Create Reply",
+        "description": "AC-038, AC-039: replies to `post_id` as `current`, who must be signed in.",
+        "operationId": "create_reply_posts__post_id__replies_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "title": "Post Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplyCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplyRead"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Enter some text for your reply. / Reply text exceeds the 300 character limit."
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "404": {
+            "description": "No post exists with this id."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "List Replies",
+        "description": "AC-038, US-010: `post_id`'s replies, newest first, public to anyone.",
+        "operationId": "list_replies_posts__post_id__replies_get",
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "title": "Post Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepliesResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No post exists with this id."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/posts/{post_id}/like": {
+      "post": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Like Post",
+        "description": "AC-035, AC-037: records `current`'s like of `post_id`, idempotent per member --\nliking the same post twice only counts once.",
+        "operationId": "like_post_posts__post_id__like_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "title": "Post Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "404": {
+            "description": "No post exists with this id."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Unlike Post",
+        "description": "AC-036: removes `current`'s like from `post_id`, if one exists.",
+        "operationId": "unlike_post_posts__post_id__like_delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "title": "Post Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "404": {
+            "description": "No post exists with this id."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/posts/{post_id}/report": {
+      "post": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Report Post",
+        "description": "AC-045, AC-046: records `current`'s report of `post_id`, deduplicated per\nreporter, and adds it to the moderation queue.",
+        "operationId": "report_post_posts__post_id__report_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "title": "Post Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportPostRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportPostResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "404": {
+            "description": "No post exists with this id."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/replies/{reply_id}": {
+      "delete": {
+        "tags": [
+          "Replies"
+        ],
+        "summary": "Delete Reply",
+        "description": "AC-040, AC-041, NFR-006: owner-only delete of `reply_id`.",
+        "operationId": "delete_reply_replies__reply_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "reply_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "title": "Reply Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteReplyResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "403": {
+            "description": "You are not permitted to delete this reply."
+          },
+          "404": {
+            "description": "No reply exists with this id."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/feed/home": {
+      "get": {
+        "tags": [
+          "Feed"
+        ],
+        "summary": "Get Home Feed",
+        "description": "AC-029, AC-030, AC-031: `current`'s home feed -- the posts of every member they\nfollow, newest first, 20 per page, so a new follow's future posts appear here and an\nempty feed is reported rather than raised.",
+        "operationId": "get_home_feed_feed_home_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeFeedResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/feed/explore": {
+      "get": {
+        "tags": [
+          "Feed"
+        ],
+        "summary": "Get Explore Feed",
+        "description": "AC-032, AC-033, AC-034: the public explore timeline -- recent posts from across the\nservice, newest first, 20 per page, open to a logged-out visitor as well as a signed-in\nmember (no `current_user` dependency).",
+        "operationId": "get_explore_feed_feed_explore_get",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExploreFeedResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/moderation/reports": {
+      "get": {
+        "tags": [
+          "Moderation"
+        ],
+        "summary": "List Reports",
+        "description": "AC-045, AC-046, AC-047, AC-048: every recorded report, newest first, one per\nreporter/post pair, with the reported post's content, reporter and reason. Refused\nwith MODERATION_ACCESS_FORBIDDEN when the signed-in member is neither an admin nor\na moderator (NFR-006).",
+        "operationId": "list_reports_moderation_reports_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModerationReportsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "403": {
+            "description": "Only admins and moderators may access the moderation queue."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/moderation/posts/{post_id}/remove": {
+      "post": {
+        "tags": [
+          "Moderation"
+        ],
+        "summary": "Remove Reported Post",
+        "description": "AC-049: removes the reported post so it no longer appears on profiles, feeds,\nthe explore timeline or search results, and marks its report resolved. Refused\nwith MODERATION_ACCESS_FORBIDDEN when the signed-in member is neither an admin nor\na moderator (NFR-006).",
+        "operationId": "remove_reported_post_moderation_posts__post_id__remove_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoveReportedPostResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "403": {
+            "description": "Only admins and moderators may access the moderation queue."
+          },
+          "404": {
+            "description": "No post exists with this id."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/moderation/users/{user_id}/suspend": {
+      "post": {
+        "tags": [
+          "Moderation"
+        ],
+        "summary": "Suspend User",
+        "description": "US-022, AC-050: suspends the target member's account, ending their active\nsessions and blocking sign-in and posting until the suspension is lifted. Refused\nwith MODERATION_ACCESS_FORBIDDEN when the signed-in member is neither an admin nor\na moderator (NFR-006).",
+        "operationId": "suspend_user_moderation_users__user_id__suspend_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuspendAccountResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "403": {
+            "description": "Only admins and moderators may access the moderation queue."
+          },
+          "404": {
+            "description": "No profile exists for this username."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/notifications": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "List Notifications",
+        "description": "AC-042, AC-043, AC-044: `current`'s notifications, newest first, with the\nunread count.",
+        "operationId": "list_notifications_notifications_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/notifications/read": {
+      "post": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Mark Notifications Read",
+        "description": "AC-044: marks every one of `current`'s unread notifications as read.",
+        "operationId": "mark_notifications_read_notifications_read_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarkNotificationsReadResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "summary": "Health",
+        "description": "Liveness probe, and the only route here that is not a stub.",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Health Health Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "DeleteAccountResponse": {
+        "properties": {
+          "deleted": {
+            "type": "boolean",
+            "title": "Deleted",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "DeleteAccountResponse",
+        "description": "Body of DELETE /account: confirms the account and its data were removed or\nanonymised and every active session was ended (AC-008, AC-009, NFR-004, NFR-007)."
+      },
+      "DeletePostResponse": {
+        "properties": {
+          "deleted": {
+            "type": "boolean",
+            "title": "Deleted",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "DeletePostResponse",
+        "description": "Body of DELETE /posts/{id}: confirms the post was removed from its own endpoint,\nthe owner's post list, every follower's home feed and the explore timeline (US-009,\nAC-022)."
+      },
+      "DeleteReplyResponse": {
+        "properties": {
+          "deleted": {
+            "type": "boolean",
+            "title": "Deleted",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "DeleteReplyResponse",
+        "description": "Body of DELETE /replies/{id}: confirms the reply was removed from the post's\nreply list (US-017, AC-040)."
+      },
+      "EditProfileRequest": {
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Displayname"
+          },
+          "bio": {
+            "type": "string",
+            "maxLength": 280,
+            "minLength": 1,
+            "title": "Bio"
+          }
+        },
+        "type": "object",
+        "required": [
+          "displayName",
+          "bio"
+        ],
+        "title": "EditProfileRequest",
+        "description": "What a signed-in member submits to PATCH /account/profile (US-006, AC-015).\n\n`bio`'s `max_length` rejects a bio over the allowed length with a 422 naming the\n`bio` field, before the route body runs (AC-016)."
+      },
+      "ExploreFeedResponse": {
+        "properties": {
+          "posts": {
+            "items": {
+              "$ref": "#/components/schemas/PostRead"
+            },
+            "type": "array",
+            "title": "Posts"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "Pagesize"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "posts",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "title": "ExploreFeedResponse",
+        "description": "Body of GET /feed/explore: the public explore timeline, paginated 20 per page\n(US-014, AC-034) -- recent posts from across the service, newest first regardless of\nwho the caller follows (AC-032), open to a logged-out visitor (AC-033)."
+      },
+      "FollowResponse": {
+        "properties": {
+          "following": {
+            "type": "boolean",
+            "title": "Following"
+          }
+        },
+        "type": "object",
+        "required": [
+          "following"
+        ],
+        "title": "FollowResponse",
+        "description": "Body of POST and DELETE /users/{id}/follow: confirms the follow relationship's\ncurrent state after the call (AC-014)."
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HomeFeedResponse": {
+        "properties": {
+          "posts": {
+            "items": {
+              "$ref": "#/components/schemas/PostRead"
+            },
+            "type": "array",
+            "title": "Posts"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "Pagesize"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "posts",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "title": "HomeFeedResponse",
+        "description": "Body of GET /feed/home: the signed-in member's home feed, paginated 20 per page\n(US-013, AC-031) -- the posts of every member they follow, newest first (AC-029), an\nempty list when they follow nobody or those they follow have not posted (AC-030)."
+      },
+      "LoginRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "password": {
+            "type": "string",
+            "title": "Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "LoginRequest"
+      },
+      "LoginResponse": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "title": "Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "title": "LoginResponse"
+      },
+      "MarkNotificationsReadResponse": {
+        "properties": {
+          "markedRead": {
+            "type": "boolean",
+            "title": "Markedread",
+            "default": true
+          },
+          "unreadCount": {
+            "type": "integer",
+            "title": "Unreadcount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "unreadCount"
+        ],
+        "title": "MarkNotificationsReadResponse",
+        "description": "Body of POST /notifications/read: confirms the signed-in member's unread\nnotifications were marked as read, and the unread count now reflects it\n(US-018, AC-044)."
+      },
+      "MemberRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "displayName": {
+            "type": "string",
+            "title": "Displayname"
+          },
+          "bio": {
+            "type": "string",
+            "title": "Bio"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "username",
+          "displayName",
+          "bio",
+          "role"
+        ],
+        "title": "MemberRead",
+        "description": "A signed-in member, returned by registration and by GET /auth/me.\n\nNever includes the password or its hash: NFR-001 keeps it out of every response,\nnot only out of plain text."
+      },
+      "ModerationReportRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "postId": {
+            "type": "string",
+            "title": "Postid"
+          },
+          "postContent": {
+            "type": "string",
+            "title": "Postcontent"
+          },
+          "reporterUsername": {
+            "type": "string",
+            "title": "Reporterusername"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "resolved": {
+            "type": "boolean",
+            "title": "Resolved",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "postId",
+          "postContent",
+          "reporterUsername",
+          "createdAt"
+        ],
+        "title": "ModerationReportRead",
+        "description": "One entry in the moderation queue (US-020, AC-047): the reported post's own\ncontent, who reported it, and any reason they gave. `resolved` is `True` once the\nreported post has been removed (US-021, AC-049)."
+      },
+      "ModerationReportsResponse": {
+        "properties": {
+          "reports": {
+            "items": {
+              "$ref": "#/components/schemas/ModerationReportRead"
+            },
+            "type": "array",
+            "title": "Reports"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reports"
+        ],
+        "title": "ModerationReportsResponse",
+        "description": "Body of GET /moderation/reports: the moderation queue -- every recorded report,\nnewest first, so AC-046's deduplication (one report per reporter/post pair) is\nvisible in the list itself (US-019, AC-045, AC-046), and each entry shows the\nreported content, reporter and reason (US-020, AC-047). Open to an admin or\nmoderator only; a regular member is refused (AC-048, NFR-006)."
+      },
+      "NotificationRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "actorUsername": {
+            "type": "string",
+            "title": "Actorusername"
+          },
+          "postId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postid"
+          },
+          "read": {
+            "type": "boolean",
+            "title": "Read",
+            "default": false
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "actorUsername",
+          "createdAt"
+        ],
+        "title": "NotificationRead",
+        "description": "One in-app notification for the signed-in member (US-018): another member\nstarted following them (AC-042), or liked or replied to one of their posts\n(AC-043). `actor_username` names the member whose activity it is; `type` is\n`\"follow\"`, `\"like\"` or `\"reply\"`; `post_id` is set for a like or a reply\nnotification and absent for a follow. `read` is `True` once the member has viewed\ntheir notifications (AC-044)."
+      },
+      "NotificationsResponse": {
+        "properties": {
+          "notifications": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationRead"
+            },
+            "type": "array",
+            "title": "Notifications"
+          },
+          "unreadCount": {
+            "type": "integer",
+            "title": "Unreadcount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "notifications",
+          "unreadCount"
+        ],
+        "title": "NotificationsResponse",
+        "description": "Body of GET /notifications: the signed-in member's notifications, newest first,\nwith how many are unread (US-018, AC-042, AC-043, AC-044)."
+      },
+      "PostCreateRequest": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "PostCreateRequest",
+        "description": "What a signed-in member submits to POST /posts (US-007).\n\nNo length or emptiness constraint here: AC-018 and AC-019 are each reported with\ntheir own message and a 400, not the generic 422 a Field constraint would produce,\nso the check runs in the route body instead."
+      },
+      "PostEditRequest": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "PostEditRequest",
+        "description": "What a signed-in member submits to PATCH /posts/{id} to edit their own post's\ntext (US-008, AC-020).\n\nNo length or emptiness constraint here: like `PostCreateRequest`, AC-020's character\nlimit and empty-text checks are each reported with their own message and a 400, not\nthe generic 422 a Field constraint would produce, so the check runs in the route body."
+      },
+      "PostRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "edited": {
+            "type": "boolean",
+            "title": "Edited",
+            "default": false
+          },
+          "likeCount": {
+            "type": "integer",
+            "title": "Likecount",
+            "default": 0
+          },
+          "likedByMe": {
+            "type": "boolean",
+            "title": "Likedbyme",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "content",
+          "createdAt"
+        ],
+        "title": "PostRead",
+        "description": "One post, as it appears in a member's public post list (AC-011), right after it\nis published (AC-017), or after its owner edits it (AC-020, US-008): `edited` is\n`True` once the owner has changed its text. `like_count` is how many members have\nliked it and `liked_by_me` is whether the caller is one of them (US-015, AC-035,\nAC-036), `False` and unaffected for a logged-out visitor."
+      },
+      "ProfilePostsResponse": {
+        "properties": {
+          "posts": {
+            "items": {
+              "$ref": "#/components/schemas/PostRead"
+            },
+            "type": "array",
+            "title": "Posts"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "Pagesize"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "posts",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "title": "ProfilePostsResponse",
+        "description": "Body of GET /users/{username}/posts: the member's posts, paginated (AC-011,\nAC-012)."
+      },
+      "ProfileResponse": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "displayName": {
+            "type": "string",
+            "title": "Displayname"
+          },
+          "bio": {
+            "type": "string",
+            "title": "Bio"
+          },
+          "followersCount": {
+            "type": "integer",
+            "title": "Followerscount"
+          },
+          "followingCount": {
+            "type": "integer",
+            "title": "Followingcount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "username",
+          "displayName",
+          "bio",
+          "followersCount",
+          "followingCount"
+        ],
+        "title": "ProfileResponse",
+        "description": "Body of GET /users/{username}: the public profile (US-004, US-005), visible to a\nsigned-in member and a logged-out visitor alike (AC-011, AC-012)."
+      },
+      "RegisterRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "title": "Email"
+          },
+          "username": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Username"
+          },
+          "displayName": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Displayname"
+          },
+          "bio": {
+            "type": "string",
+            "maxLength": 280,
+            "minLength": 1,
+            "title": "Bio"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email",
+          "username",
+          "displayName",
+          "bio",
+          "password"
+        ],
+        "title": "RegisterRequest",
+        "description": "What a visitor submits to create an account (US-001, AC-001)."
+      },
+      "RegisterResponse": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "title": "Token"
+          },
+          "user": {
+            "$ref": "#/components/schemas/MemberRead"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token",
+          "user"
+        ],
+        "title": "RegisterResponse",
+        "description": "201 body of POST /auth/register: the new member, already signed in."
+      },
+      "RemoveReportedPostResponse": {
+        "properties": {
+          "removed": {
+            "type": "boolean",
+            "title": "Removed",
+            "default": true
+          },
+          "resolved": {
+            "type": "boolean",
+            "title": "Resolved",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "RemoveReportedPostResponse",
+        "description": "Body of POST /moderation/posts/{id}/remove: confirms the reported post was\nremoved from every profile, feed, the explore timeline and search results, and\nthat its report was marked resolved (US-021, AC-049)."
+      },
+      "RepliesResponse": {
+        "properties": {
+          "replies": {
+            "items": {
+              "$ref": "#/components/schemas/ReplyRead"
+            },
+            "type": "array",
+            "title": "Replies"
+          }
+        },
+        "type": "object",
+        "required": [
+          "replies"
+        ],
+        "title": "RepliesResponse",
+        "description": "Body of GET /posts/{id}/replies: the post's replies, newest first (US-016,\nUS-010)."
+      },
+      "ReplyCreateRequest": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "ReplyCreateRequest",
+        "description": "What a signed-in member submits to POST /posts/{id}/replies (US-016).\n\nNo length or emptiness constraint here: like `PostCreateRequest`, AC-039's character\nlimit and empty-text checks are each reported with their own message and a 400, not\nthe generic 422 a Field constraint would produce, so the check runs in the route body."
+      },
+      "ReplyRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "postId": {
+            "type": "string",
+            "title": "Postid"
+          },
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "postId",
+          "username",
+          "content",
+          "createdAt"
+        ],
+        "title": "ReplyRead",
+        "description": "One reply, as it appears under a post's reply list (AC-038): shows the replying\nmember's username and the time it was created."
+      },
+      "ReportPostRequest": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "title": "ReportPostRequest",
+        "description": "What a signed-in member submits to POST /posts/{id}/report (US-019, AC-045).\n\n`reason` is optional: a report with no reason is still recorded (AC-045)."
+      },
+      "ReportPostResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "postId": {
+            "type": "string",
+            "title": "Postid"
+          },
+          "reporterUsername": {
+            "type": "string",
+            "title": "Reporterusername"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "postId",
+          "reporterUsername",
+          "createdAt"
+        ],
+        "title": "ReportPostResponse",
+        "description": "Body of POST /posts/{id}/report: confirms the report was recorded for the post,\nby the reporting member, with the reason they gave (US-019, AC-045). Reporting the\nsame post again returns the same confirmation without duplicating it in the\nmoderation queue (AC-046)."
+      },
+      "SuspendAccountResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "suspended": {
+            "type": "boolean",
+            "title": "Suspended",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "SuspendAccountResponse",
+        "description": "Body of POST /moderation/users/{id}/suspend: confirms the member's account is now\nsuspended -- their active sessions ended, and sign-in and posting blocked until the\nsuspension is lifted (US-022, AC-050, NFR-004)."
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}
