@@ -184,6 +184,9 @@ export default function Screen() {
   const [deleteError, setDeleteError] = React.useState("");
   const [gate, setGate] = React.useState("");
   const [updated, setUpdated] = React.useState("4 minutes ago");
+  // AC-035, AC-036, AC-037: posts mid-flight so a second click on the same post
+  // before the first request resolves is a no-op rather than a second request.
+  const [likingIds, setLikingIds] = React.useState(() => new Set());
 
   // AC-029, AC-030, AC-031: the signed-in member's home feed, newest first, fetched
   // from GET /feed/home 20 posts at a time. Until it resolves (or if it fails) the
@@ -274,12 +277,28 @@ export default function Screen() {
     );
   }
 
-  function toggleLike(p) {
+  // AC-035: liking an unliked post increases its count by one and marks it liked.
+  // AC-036: removing a like on a liked post decreases its count and unmarks it.
+  // AC-037: `likingIds` blocks a second request for the same post while the first
+  // is still in flight, so liking the same post twice only counts once.
+  async function toggleLike(p) {
     if (!signedIn) {
       setGate("Sign in to like posts. Reading stays open to everyone.");
       return;
     }
-    patch(p.id, (x) => ({ ...x, liked: !x.liked, likes: x.likes + (x.liked ? -1 : 1) }));
+    if (likingIds.has(p.id)) return;
+    setLikingIds((s) => new Set(s).add(p.id));
+    const call = p.liked
+      ? api.DELETE("/posts/{post_id}/like", { params: { path: { post_id: p.id } } })
+      : api.POST("/posts/{post_id}/like", { params: { path: { post_id: p.id } } });
+    const { data, error } = await call;
+    setLikingIds((s) => {
+      const next = new Set(s);
+      next.delete(p.id);
+      return next;
+    });
+    if (error || !data) return;
+    patch(p.id, (x) => ({ ...x, liked: data.likedByViewer, likes: data.likeCount }));
   }
 
   async function saveEdit(p) {
@@ -514,7 +533,7 @@ export default function Screen() {
                   type="button"
                   className={iconBtn()}
                   style={{ color: p.liked ? brand.accentColor : brand.neutralColor }}
-                  onClick={() => toggleLike(p)}
+                  onClick={() => void toggleLike(p)}
                   aria-pressed={p.liked}
                 >
                   {p.liked ? <Check size={15} aria-hidden="true" /> : null}

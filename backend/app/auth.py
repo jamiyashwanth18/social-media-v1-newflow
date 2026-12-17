@@ -152,6 +152,21 @@ def current_user(
     return user
 
 
+def current_user_optional(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(BEARER_SCHEME)],
+    db: Annotated[Session, Depends(get_db)],
+) -> User | None:
+    """US-010/US-015: the signed-in user when there is one, `None` for a signed-out
+    caller. Used by routes that are public but personalize their response for a
+    signed-in viewer (for example `liked_by_viewer` on `GET /posts/{id}`)."""
+    if credentials is None:
+        return None
+    try:
+        return current_user(credentials, db)
+    except Exception:  # noqa: BLE001 - an invalid/expired token means "no viewer"
+        return None
+
+
 def _current_user(user: User) -> CurrentUser:
     return CurrentUser(
         id=str(getattr(user, _KEY)),

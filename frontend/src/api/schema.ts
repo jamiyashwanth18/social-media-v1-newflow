@@ -242,9 +242,10 @@ export interface paths {
         /**
          * Get Post
          * @description US-010: a public post, with its like count and whether the caller liked it. Public:
-         *     no sign-in required. AC-022: a deleted post is reported as not found. Likes are
-         *     not part of this sprint's work, so `like_count` and `liked_by_viewer` stay at their
-         *     default values; `is_edited` reflects AC-020.
+         *     no sign-in required. AC-022: a deleted post is reported as not found. AC-035/AC-036:
+         *     `like_count` is the number of members who currently like the post, and
+         *     `liked_by_viewer` is `true` only when the signed-in caller is one of them (always
+         *     `false` for a signed-out caller). `is_edited` reflects AC-020.
          */
         get: operations["get_post_posts__post_id__get"];
         put?: never;
@@ -265,6 +266,34 @@ export interface paths {
          *     character-limit validation is the request model itself (`PostUpdateRequest`).
          */
         patch: operations["update_post_posts__post_id__patch"];
+        trace?: never;
+    };
+    "/posts/{post_id}/like": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Like Post
+         * @description AC-035: like a post, increasing its like count and marking it as liked by the
+         *     caller. AC-037: idempotent per user; liking the same post twice only counts once,
+         *     returning 200 (rather than 201) the second time, since nothing new was created.
+         */
+        post: operations["like_post_posts__post_id__like_post"];
+        /**
+         * Unlike Post
+         * @description AC-036: remove the caller's own like, decreasing the like count and no longer
+         *     marking the post as liked by them. Removing a like never given leaves the count
+         *     unchanged.
+         */
+        delete: operations["unlike_post_posts__post_id__like_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/feed/home": {
@@ -371,6 +400,18 @@ export interface components {
             items: components["schemas"]["PostSummary"][];
             /** Nextpage */
             nextPage: number | null;
+        };
+        /**
+         * LikeResponse
+         * @description Body of `POST /posts/{id}/like` (201 the first time, 200 when the caller had
+         *     already liked it, AC-037) and of `DELETE /posts/{id}/like` (200, AC-036): the
+         *     post's like count and whether the caller likes it after this call.
+         */
+        LikeResponse: {
+            /** Likecount */
+            likeCount: number;
+            /** Likedbyviewer */
+            likedByViewer: boolean;
         };
         /**
          * LoginRequest
@@ -1142,6 +1183,96 @@ export interface operations {
             };
             /** @description You can only edit or delete your own posts. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No post exists with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    like_post_posts__post_id__like_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LikeResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No post exists with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unlike_post_posts__post_id__like_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LikeResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -74,3 +74,18 @@ class Follow(Base):
     follower_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
     followed_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class Like(Base):
+    """US-015: one row per "user likes post" relationship (AC-035, AC-037). A unique
+    constraint on the pair keeps a repeated like from this same user from creating a
+    second row, so liking the same post twice only counts once.
+    """
+
+    __tablename__ = "likes"
+    __table_args__ = (UniqueConstraint("post_id", "user_id", name="uq_likes_pair"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
+    post_id: Mapped[str] = mapped_column(String(36), ForeignKey("posts.id"), nullable=False)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

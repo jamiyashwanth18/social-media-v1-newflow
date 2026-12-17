@@ -7,7 +7,9 @@ import { api } from "@/api/client";
 import { apiError, apiOk } from "@/api/test-responses";
 import Screen from "./PostDetail";
 
-vi.mock("@/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn() } }));
+vi.mock("@/api/client", () => ({
+  api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() },
+}));
 
 const mockNavigate = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/navigate", () => ({ useNavigate: () => mockNavigate }));
@@ -75,5 +77,59 @@ describe("PostDetail post edit", () => {
   it("[AC-021] hides the edit action when viewing a post written by another member", async () => {
     renderScreen();
     expect(screen.queryByRole("button", { name: /Edit post/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("PostDetail like controls", () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("[AC-035] increases the like count and marks the post as liked", async () => {
+    vi.mocked(api.POST).mockResolvedValueOnce(apiOk({ likeCount: 143, likedByViewer: true }, 201));
+
+    renderScreen();
+    await userEvent.click(screen.getByRole("button", { name: "Like 142" }));
+
+    expect(api.POST).toHaveBeenCalledWith("/posts/{post_id}/like", {
+      params: { path: { post_id: "p_4821" } },
+    });
+    expect(await screen.findByRole("button", { name: "Liked 143" })).toBeInTheDocument();
+  });
+
+  it("[AC-036] decreases the like count and removes the liked marker when removing a like", async () => {
+    vi.mocked(api.POST).mockResolvedValueOnce(apiOk({ likeCount: 143, likedByViewer: true }, 201));
+    vi.mocked(api.DELETE).mockResolvedValueOnce(apiOk({ likeCount: 142, likedByViewer: false }));
+
+    renderScreen();
+    await userEvent.click(screen.getByRole("button", { name: "Like 142" }));
+    await screen.findByRole("button", { name: "Liked 143" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Liked 143" }));
+
+    expect(api.DELETE).toHaveBeenCalledWith("/posts/{post_id}/like", {
+      params: { path: { post_id: "p_4821" } },
+    });
+    expect(await screen.findByRole("button", { name: "Like 142" })).toBeInTheDocument();
+  });
+
+  it("[AC-037] only counts the like once when clicked twice before the first request resolves", async () => {
+    let resolveLike: (value: unknown) => void = () => {};
+    vi.mocked(api.POST).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveLike = resolve;
+        }) as never,
+    );
+
+    renderScreen();
+    const likeBtn = screen.getByRole("button", { name: "Like 142" });
+    await userEvent.click(likeBtn);
+    await userEvent.click(likeBtn);
+
+    resolveLike(apiOk({ likeCount: 143, likedByViewer: true }, 201));
+
+    expect(await screen.findByRole("button", { name: "Liked 143" })).toBeInTheDocument();
+    expect(api.POST).toHaveBeenCalledTimes(1);
   });
 });

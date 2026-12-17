@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import { apiError, apiOk } from "@/api/test-responses";
@@ -276,5 +276,70 @@ describe("Feed home feed", () => {
       params: { query: { page: 2 } },
     });
     expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+  });
+});
+
+describe("Feed like controls", () => {
+  beforeEach(() => {
+    // A previous describe block's `mockResolvedValue` on api.GET outlives
+    // `clearAllMocks`; reset it so the home feed falls back to its seeded posts.
+    vi.mocked(api.GET).mockReset();
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const MINE_TEXT =
+    "Three years of notebooks in a box under the desk. Keeping two, recycling the rest, and I already feel lighter.";
+  const LIKED_EXPLORE_TEXT =
+    "Finished the thesis draft at 2am and the only one awake to tell was the cat. She was unmoved.";
+
+  it("[AC-035] increases the like count and marks the post as liked", async () => {
+    vi.mocked(api.POST).mockResolvedValueOnce(apiOk({ likeCount: 22, likedByViewer: true }, 201));
+
+    renderScreen();
+    const item = screen.getByText(MINE_TEXT).closest("li") as HTMLElement;
+    await userEvent.click(within(item).getByRole("button", { name: /Like/ }));
+
+    expect(api.POST).toHaveBeenCalledWith("/posts/{post_id}/like", {
+      params: { path: { post_id: "p-306" } },
+    });
+    expect(await within(item).findByRole("button", { name: "Liked 22" })).toBeInTheDocument();
+  });
+
+  it("[AC-036] decreases the like count and removes the liked marker when removing a like", async () => {
+    vi.mocked(api.DELETE).mockResolvedValueOnce(apiOk({ likeCount: 210, likedByViewer: false }));
+
+    renderScreen();
+    await userEvent.click(screen.getByRole("button", { name: "Explore" }));
+    const item = screen.getByText(LIKED_EXPLORE_TEXT).closest("li") as HTMLElement;
+    await userEvent.click(within(item).getByRole("button", { name: "Liked 211" }));
+
+    expect(api.DELETE).toHaveBeenCalledWith("/posts/{post_id}/like", {
+      params: { path: { post_id: "e-896" } },
+    });
+    expect(await within(item).findByRole("button", { name: "Like 210" })).toBeInTheDocument();
+  });
+
+  it("[AC-037] only counts the like once when clicked twice before the first request resolves", async () => {
+    let resolveLike: (value: unknown) => void = () => {};
+    vi.mocked(api.POST).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveLike = resolve;
+        }) as never,
+    );
+
+    renderScreen();
+    const item = screen.getByText(MINE_TEXT).closest("li") as HTMLElement;
+    const likeBtn = within(item).getByRole("button", { name: /Like/ });
+    await userEvent.click(likeBtn);
+    await userEvent.click(likeBtn);
+
+    resolveLike(apiOk({ likeCount: 22, likedByViewer: true }, 201));
+
+    expect(await within(item).findByRole("button", { name: "Liked 22" })).toBeInTheDocument();
+    expect(api.POST).toHaveBeenCalledTimes(1);
   });
 });

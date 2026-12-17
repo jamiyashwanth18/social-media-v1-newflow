@@ -194,6 +194,16 @@ class HomeFeedResponse(ApiModel):
     next_page: int | None
 
 
+class LikeResponse(ApiModel):
+    """Body of `POST /posts/{id}/like` (201 the first time, 200 when the caller had
+    already liked it, AC-037) and of `DELETE /posts/{id}/like` (200, AC-036): the
+    post's like count and whether the caller likes it after this call.
+    """
+
+    like_count: int
+    liked_by_viewer: bool
+
+
 class FollowResponse(ApiModel):
     """201 body of `POST /users/{id}/follow` (AC-026): confirms who is now followed.
     The follower and following counts themselves are read back from `GET

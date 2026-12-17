@@ -494,8 +494,13 @@
           "Posts"
         ],
         "summary": "Get Post",
-        "description": "US-010: a public post, with its like count and whether the caller liked it. Public:\nno sign-in required. AC-022: a deleted post is reported as not found. Likes are\nnot part of this sprint's work, so `like_count` and `liked_by_viewer` stay at their\ndefault values; `is_edited` reflects AC-020.",
+        "description": "US-010: a public post, with its like count and whether the caller liked it. Public:\nno sign-in required. AC-022: a deleted post is reported as not found. AC-035/AC-036:\n`like_count` is the number of members who currently like the post, and\n`liked_by_viewer` is `true` only when the signed-in caller is one of them (always\n`false` for a signed-out caller). `is_edited` reflects AC-020.",
         "operationId": "get_post_posts__post_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "post_id",
@@ -630,6 +635,112 @@
           },
           "403": {
             "description": "You can only edit or delete your own posts."
+          },
+          "404": {
+            "description": "No post exists with this id."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/posts/{post_id}/like": {
+      "post": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Like Post",
+        "description": "AC-035: like a post, increasing its like count and marking it as liked by the\ncaller. AC-037: idempotent per user; liking the same post twice only counts once,\nreturning 200 (rather than 201) the second time, since nothing new was created.",
+        "operationId": "like_post_posts__post_id__like_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LikeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "404": {
+            "description": "No post exists with this id."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Unlike Post",
+        "description": "AC-036: remove the caller's own like, decreasing the like count and no longer\nmarking the post as liked by them. Removing a like never given leaves the count\nunchanged.",
+        "operationId": "unlike_post_posts__post_id__like_delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LikeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
           },
           "404": {
             "description": "No post exists with this id."
@@ -829,6 +940,25 @@
         ],
         "title": "HomeFeedResponse",
         "description": "200 body of `GET /feed/home` (AC-029, AC-030, AC-031): the signed-in caller's\nfollow-based feed, newest first, 20 posts per page. `items` is empty when the\ncaller follows nobody or those they follow have not posted (AC-030). `next_page`\nis the page number to request next, or `null` when this is the last page."
+      },
+      "LikeResponse": {
+        "properties": {
+          "likeCount": {
+            "type": "integer",
+            "title": "Likecount"
+          },
+          "likedByViewer": {
+            "type": "boolean",
+            "title": "Likedbyviewer"
+          }
+        },
+        "type": "object",
+        "required": [
+          "likeCount",
+          "likedByViewer"
+        ],
+        "title": "LikeResponse",
+        "description": "Body of `POST /posts/{id}/like` (201 the first time, 200 when the caller had\nalready liked it, AC-037) and of `DELETE /posts/{id}/like` (200, AC-036): the\npost's like count and whether the caller likes it after this call."
       },
       "LoginRequest": {
         "properties": {

@@ -126,6 +126,8 @@ export default function Screen() {
 
   const [liked, setLiked] = React.useState(false);
   const [likes, setLikes] = React.useState(POST.likes);
+  // AC-037: blocks a second like/unlike request while the first is still in flight.
+  const [liking, setLiking] = React.useState(false);
 
   const [replies, setReplies] = React.useState(INITIAL_REPLIES);
   const [draft, setDraft] = React.useState("");
@@ -149,10 +151,22 @@ export default function Screen() {
     setGate("Reading is open to everyone. To " + what + " you need a Thoughts account.");
   }
 
-  function toggleLike() {
+  // AC-035: liking marks the post as liked and increases its count by one.
+  // AC-036: removing a like unmarks it and decreases its count by one.
+  // AC-037: `liking` blocks a second request while the first is still in flight,
+  // so liking the same post twice only counts once.
+  async function toggleLike() {
     if (!me) return needAccount("like this post");
-    setLikes(liked ? likes - 1 : likes + 1);
-    setLiked(!liked);
+    if (liking) return;
+    setLiking(true);
+    const call = liked
+      ? api.DELETE("/posts/{post_id}/like", { params: { path: { post_id: POST.id } } })
+      : api.POST("/posts/{post_id}/like", { params: { path: { post_id: POST.id } } });
+    const { data, error } = await call;
+    setLiking(false);
+    if (error || !data) return;
+    setLiked(data.likedByViewer);
+    setLikes(data.likeCount);
   }
 
   function submitReply(e) {
@@ -532,7 +546,7 @@ export default function Screen() {
                 size="sm"
                 variant="ghost"
                 aria-pressed={liked}
-                onClick={toggleLike}
+                onClick={() => void toggleLike()}
                 style={{
                   color: liked ? brand.accentColor : brand.neutralColor,
                   border: "1px solid " + (liked ? brand.accentColor : HAIR),
