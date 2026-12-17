@@ -5,13 +5,18 @@
 <!-- sdlc:auto:start endpoints -->
 | Method | Path | Handler | Source | Summary |
 |---|---|---|---|---|
+| PATCH | /account/profile | update_profile | `backend/app/routers/account.py:17` | — |
 | POST | /auth/login | login | `backend/app/auth.py:164` | AC-004: sign in with a correct email and password. AC-005/NFR-005: a wrong email, |
 | POST | /auth/logout | logout | `backend/app/routers/session.py:21` | — |
 | GET | /auth/me | me | `backend/app/auth.py:180` | — |
 | POST | /auth/register | register | `backend/app/routers/auth.py:34` | — |
-| GET | /health | health | `backend/app/main.py:93` | Liveness probe, and the only route here that is not a stub. |
-| GET | /users/{username} | get_profile | `backend/app/routers/users.py:31` | — |
-| GET | /users/{username}/posts | get_profile_posts | `backend/app/routers/users.py:55` | — |
+| GET | /health | health | `backend/app/main.py:97` | Liveness probe, and the only route here that is not a stub. |
+| POST | /posts | create_post | `backend/app/routers/posts.py:24` | — |
+| GET | /posts/{post_id} | get_post | `backend/app/routers/posts.py:45` | — |
+| DELETE | /users/{id}/follow | unfollow_user | `backend/app/routers/users.py:144` | — |
+| POST | /users/{id}/follow | follow_user | `backend/app/routers/users.py:104` | — |
+| GET | /users/{username} | get_profile | `backend/app/routers/users.py:53` | — |
+| GET | /users/{username}/posts | get_profile_posts | `backend/app/routers/users.py:76` | — |
 <!-- sdlc:auto:end endpoints -->
 
 <!-- sdlc:auto:start drift -->
@@ -21,25 +26,25 @@
 - DELETE /posts/{id}
 - DELETE /posts/{id}/like
 - DELETE /replies/{id}
-- DELETE /users/{id}/follow
 - GET /feed/explore
 - GET /feed/home
 - GET /moderation/reports
 - GET /notifications
 - GET /posts/{id}
 - GET /posts/{id}/replies
-- PATCH /account/profile
 - PATCH /posts/{id}
 - POST /moderation/posts/{id}/remove
 - POST /moderation/users/{id}/suspend
 - POST /notifications/read
-- POST /posts
 - POST /posts/{id}/like
 - POST /posts/{id}/replies
 - POST /posts/{id}/report
-- POST /users/{id}/follow
+
+**Code only:**
+
+- GET /posts/{post_id}
 <!-- sdlc:auto:end drift -->
 
 <!-- sdlc:auto:start source -->
-Generated from commit `1675ba2`
+Generated from commit `2ddae5f`
 <!-- sdlc:auto:end source -->
