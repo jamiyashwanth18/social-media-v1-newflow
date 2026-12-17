@@ -29,14 +29,6 @@ export default function Screen() {
   const [busy, setBusy] = React.useState(false);
   const [done, setDone] = React.useState(null);
   const [focused, setFocused] = React.useState("");
-  const timer = React.useRef(null);
-
-  React.useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
 
   const field = {
     border: HAIRLINE,
@@ -127,18 +119,21 @@ export default function Screen() {
     }
 
     setErrors({});
-    const credible = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail) && password.length >= PASSWORD_MIN;
-    if (!credible) {
-      setFormError("That email and password do not match an account on Murmur.");
-      return;
-    }
     setFormError("");
 
     setBusy(true);
-    timer.current = setTimeout(() => {
-      setBusy(false);
-      setDone({ kind: "signin", handle: mail.split("@")[0] });
-    }, 700);
+    const { data, error } = await api.POST("/auth/login", {
+      body: { email: mail, password },
+    });
+    setBusy(false);
+
+    if (error || !data) {
+      setFormError("That email and password do not match an account on Murmur.");
+      return;
+    }
+
+    setSessionToken(data.token);
+    navigate("feed");
   }
 
   return (

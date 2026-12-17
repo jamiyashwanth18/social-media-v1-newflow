@@ -10,6 +10,9 @@ import Screen from "./SignIn";
 
 vi.mock("@/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
 
+const mockNavigate = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/navigate", () => ({ useNavigate: () => mockNavigate }));
+
 function renderScreen() {
   return render(
     <MemoryRouter>
@@ -117,6 +120,48 @@ describe("SignIn registration form", () => {
     expect(
       await screen.findByText("That password does not meet the minimum strength rule."),
     ).toBeInTheDocument();
+    expect(getSessionToken()).toBeNull();
+  });
+});
+
+describe("SignIn sign-in form", () => {
+  beforeEach(() => {
+    clearSessionToken();
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+    clearSessionToken();
+  });
+
+  it("[AC-004] signs the member in and takes them to the home feed", async () => {
+    const token = crypto.randomUUID();
+    vi.mocked(api.POST).mockResolvedValueOnce(apiOk({ token }));
+
+    renderScreen();
+    await userEvent.type(screen.getByLabelText("Email"), "member@example.com");
+    await userEvent.type(screen.getByLabelText("Password"), "correct-password");
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await vi.waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("feed"));
+    expect(api.POST).toHaveBeenCalledWith("/auth/login", {
+      body: { email: "member@example.com", password: "correct-password" },
+    });
+    expect(getSessionToken()).toBe(token);
+  });
+
+  it("[AC-005] shows a generic invalid-credentials message without saying which field was wrong", async () => {
+    vi.mocked(api.POST).mockResolvedValueOnce(apiError({}, 401));
+
+    renderScreen();
+    await userEvent.type(screen.getByLabelText("Email"), "member@example.com");
+    await userEvent.type(screen.getByLabelText("Password"), "wrong-password");
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "That email and password do not match an account on Murmur.",
+    );
+    expect(mockNavigate).not.toHaveBeenCalled();
     expect(getSessionToken()).toBeNull();
   });
 });

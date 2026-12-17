@@ -60,6 +60,33 @@ class RegisterResponse(ApiModel):
     token: str
 
 
+class LoginRequest(ApiModel):
+    """Everything POST /auth/login needs (AC-004). Both fields are required so a blank
+    one fails validation (422) before the generic invalid-credentials check (AC-005)."""
+
+    email: EmailStr
+    password: Annotated[str, Field(min_length=1)]
+
+
+class CurrentUser(ApiModel):
+    """The signed-in member: what GET /auth/me returns, and the `user` of a login
+    response. Never carries the password or its hash."""
+
+    id: str
+    email: EmailStr
+    # Optional: the scaffold's own seeded admin/smoke users (app/seed.py) have none.
+    username: str | None = None
+    role: str
+
+
+class LoginResponse(ApiModel):
+    """200 body of POST /auth/login: the signed-in member and a session token
+    (AC-004)."""
+
+    user: CurrentUser
+    token: str
+
+
 class ProfileResponse(ApiModel):
     """200 body of `GET /users/{username}` (AC-011, AC-012): the public profile anyone,
     signed in or not, can see. Carries the follower/following counts `GET

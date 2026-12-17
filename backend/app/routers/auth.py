@@ -12,7 +12,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.auth import USER_ROLE, hash_password, issue_token
+from app.auth import USER_ROLE, hash_password, issue_session
 from app.database import get_db
 from app.errors import EMAIL_OR_USERNAME_TAKEN, WEAK_PASSWORD
 from app.models import User
@@ -73,6 +73,9 @@ def register(
         session.rollback()
         raise EMAIL_OR_USERNAME_TAKEN from None
 
+    token = issue_session(session, user)
+    session.commit()
+
     return RegisterResponse(
         user=MemberRead(
             id=user.id,
@@ -81,5 +84,5 @@ def register(
             display_name=user.display_name,
             bio=user.bio,
         ),
-        token=issue_token(user),
+        token=token,
     )

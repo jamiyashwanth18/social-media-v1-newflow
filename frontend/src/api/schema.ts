@@ -13,7 +13,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Login */
+        /**
+         * Login
+         * @description AC-004: sign in with a correct email and password. AC-005/NFR-005: a wrong email,
+         *     a wrong password and a suspended account (NFR-004) all get the same generic error,
+         *     so none of them is revealed to the caller.
+         */
         post: operations["login_auth_login_post"];
         delete?: never;
         options?: never;
@@ -54,6 +59,27 @@ export interface paths {
          *     (required-field validation is the request model itself, app/schemas.py).
          */
         post: operations["register_auth_register_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Logout
+         * @description AC-006/NFR-004: revoke the caller's session. `current_user` already proved the
+         *     token names a valid session, so `credentials` here is always present.
+         */
+        post: operations["logout_auth_logout_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -129,11 +155,18 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** CurrentUser */
+        /**
+         * CurrentUser
+         * @description The signed-in member: what GET /auth/me returns, and the `user` of a login
+         *     response. Never carries the password or its hash.
+         */
         CurrentUser: {
             /** Id */
             id: string;
-            /** Email */
+            /**
+             * Email
+             * Format: email
+             */
             email: string;
             /** Username */
             username?: string | null;
@@ -145,15 +178,27 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
-        /** LoginRequest */
+        /**
+         * LoginRequest
+         * @description Everything POST /auth/login needs (AC-004). Both fields are required so a blank
+         *     one fails validation (422) before the generic invalid-credentials check (AC-005).
+         */
         LoginRequest: {
-            /** Email */
+            /**
+             * Email
+             * Format: email
+             */
             email: string;
             /** Password */
             password: string;
         };
-        /** LoginResponse */
+        /**
+         * LoginResponse
+         * @description 200 body of POST /auth/login: the signed-in member and a session token
+         *     (AC-004).
+         */
         LoginResponse: {
+            user: components["schemas"]["CurrentUser"];
             /** Token */
             token: string;
         };
@@ -294,6 +339,13 @@ export interface operations {
                     "application/json": components["schemas"]["LoginResponse"];
                 };
             };
+            /** @description Incorrect email or password. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -322,6 +374,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CurrentUser"];
                 };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -356,6 +415,31 @@ export interface operations {
             };
             /** @description That password does not meet the minimum strength rule. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    logout_auth_logout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sign in first. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

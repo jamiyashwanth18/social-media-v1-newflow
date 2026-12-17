@@ -21,6 +21,26 @@ class User(Base):
     bio: Mapped[str | None] = mapped_column(String(500), nullable=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(50), nullable=False)
+    # US-002, AC-005/NFR-005: a suspended account can no longer sign in. Another story
+    # sets this flag; sign-in and session validation only read it.
+    is_suspended: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+
+class UserSession(Base):
+    """US-002: one row per sign-in. Sign-out (AC-006/NFR-004) and idle expiry
+    (AC-007/NFR-003) are enforced against this table, not only against a bearer token,
+    so a session can be ended server-side.
+    """
+
+    __tablename__ = "sessions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    # The bearer token itself is never stored, only its hash: a leaked row cannot be
+    # replayed as a valid session.
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Post(Base):

@@ -1,15 +1,14 @@
-"""Sign-in: an email and a password in, a bearer token out.
+"""Sign-in, sign-out and session validation (US-002).
 
-Part of the scaffold's test kit, so the seed script, the signed-in test client and the
-smoke check have a real login from the first commit. The frontend and the API are on
-different origins once deployed, so the token travels in the response body and comes back
-as `Authorization: Bearer <token>`, never as a cookie.
-
-JWT_SECRET_KEY signs the tokens. Without it (local runs, tests) a random key is made per
-process, so tokens stop working on restart: fine anywhere except a deployed app, where the
-platform always sets it.
+Sessions are rows in the `sessions` table, not a self-contained token: a bearer token
+is an opaque random string, and only its SHA-256 is stored, so logout (AC-006) and
+suspension (NFR-004) can end a session server-side, and idle expiry (AC-007, NFR-003)
+can be checked against `last_seen_at` on every call. The frontend and the API are on
+different origins once deployed, so the token travels in the response body and comes
+back as `Authorization: Bearer <token>`, never as a cookie.
 """
 
+import hashlib
 import os
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -17,49 +16,28 @@ from typing import Annotated, Any
 from uuid import uuid4
 
 import bcrypt
-import jwt
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api_model import ApiModel
 from app.database import get_db
-from app.models import User
+from app.errors import INVALID_CREDENTIALS, NOT_SIGNED_IN
+from app.models import User, UserSession
+from app.schemas import CurrentUser, LoginRequest, LoginResponse
 
 ADMIN_ROLE = "admin"
 USER_ROLE = "user"
-TOKEN_LIFETIME = timedelta(hours=12)
 
-_ALGORITHM = "HS256"
-_SECRET = os.getenv("JWT_SECRET_KEY") or secrets.token_urlsafe(32)
-_bearer = HTTPBearer(auto_error=False)
+_DEFAULT_IDLE_TIMEOUT_MINUTES = 30
+
+BEARER_SCHEME = HTTPBearer(auto_error=False)
 # The users table may come from the approved data model, so its key is read, not assumed:
 # an integer key is made by the database, a text key here.
 _KEY_COLUMN = User.__mapper__.primary_key[0]
 _KEY = User.__mapper__.get_property_by_column(_KEY_COLUMN).key
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
-
-
-class LoginRequest(ApiModel):
-    email: str
-    password: str
-
-
-class LoginResponse(ApiModel):
-    # "token", not "access_token": one word reads the same in camelCase, and it is a name
-    # the platform's smoke check looks for.
-    token: str
-
-
-class CurrentUser(ApiModel):
-    id: str
-    email: str
-    # Optional: the scaffold's own seeded admin/smoke users (app/seed.py) have none.
-    # A member registered through US-001 always has one.
-    username: str | None = None
-    role: str
 
 
 def hash_password(password: str) -> str:
@@ -93,56 +71,115 @@ def ensure_user(session: Session, *, email: str, password: str, role: str) -> bo
     return True
 
 
-def issue_token(user: User) -> str:
+def _idle_timeout() -> timedelta:
+    """NFR-003: the configured idle-expiry period. Read fresh (not cached at import) so
+    it can be tuned, including by a test, without restarting the process."""
+    raw = os.getenv("SESSION_IDLE_TIMEOUT_MINUTES", str(_DEFAULT_IDLE_TIMEOUT_MINUTES))
+    try:
+        minutes = float(raw)
+    except ValueError:
+        minutes = _DEFAULT_IDLE_TIMEOUT_MINUTES
+    return timedelta(minutes=minutes)
+
+
+def _hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _find_session(db: Session, token: str) -> UserSession | None:
+    return db.scalars(
+        select(UserSession).where(UserSession.token_hash == _hash_token(token))
+    ).first()
+
+
+def issue_session(db: Session, user: User) -> str:
+    """Start a new session for `user` and return its bearer token (AC-004)."""
+    token = secrets.token_urlsafe(32)
     now = datetime.now(UTC)
-    claims = {
-        "sub": str(getattr(user, _KEY)),
-        "role": user.role,
-        "iat": now,
-        "exp": now + TOKEN_LIFETIME,
-    }
-    return jwt.encode(claims, _SECRET, algorithm=_ALGORITHM)
-
-
-def _refused() -> HTTPException:
-    return HTTPException(
-        status.HTTP_401_UNAUTHORIZED,
-        "Sign in first.",
-        headers={"WWW-Authenticate": "Bearer"},
+    db.add(
+        UserSession(
+            id=str(uuid4()),
+            user_id=str(getattr(user, _KEY)),
+            token_hash=_hash_token(token),
+            last_seen_at=now,
+            revoked_at=None,
+        )
     )
+    db.flush()
+    return token
+
+
+def revoke_session(db: Session, token: str) -> None:
+    """AC-006/NFR-004: end the session the token names. A token that names no active
+    session is left as it is: sign-out always succeeds for the caller."""
+    record = _find_session(db, token)
+    if record is not None and record.revoked_at is None:
+        record.revoked_at = datetime.now(UTC)
+        db.commit()
+
+
+def _as_aware(value: datetime) -> datetime:
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
 
 def current_user(
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
-    session: Annotated[Session, Depends(get_db)],
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(BEARER_SCHEME)],
+    db: Annotated[Session, Depends(get_db)],
 ) -> User:
-    """The signed-in user. Add `Depends(current_user)` to any route that needs one."""
+    """The signed-in user (AC-006, AC-007). Add `Depends(current_user)` to any route
+    that needs one."""
     if credentials is None:
-        raise _refused()
-    try:
-        claims = jwt.decode(credentials.credentials, _SECRET, algorithms=[_ALGORITHM])
-        key = _KEY_COLUMN.type.python_type(claims["sub"])
-    except (jwt.PyJWTError, KeyError, TypeError, ValueError):
-        raise _refused() from None
-    user = session.get(User, key)
-    if user is None:
-        raise _refused()
+        raise NOT_SIGNED_IN
+    record = _find_session(db, credentials.credentials)
+    if record is None or record.revoked_at is not None:
+        raise NOT_SIGNED_IN
+
+    now = datetime.now(UTC)
+    if now - _as_aware(record.last_seen_at) > _idle_timeout():
+        # AC-007/NFR-003: idle beyond the configured period. End it so it cannot be
+        # reused, and the caller must sign in again.
+        record.revoked_at = now
+        db.commit()
+        raise NOT_SIGNED_IN
+
+    user = db.get(User, record.user_id)
+    if user is None or user.is_suspended:
+        # NFR-004: a suspended account's sessions no longer reach member-only pages.
+        raise NOT_SIGNED_IN
+
+    record.last_seen_at = now
+    db.commit()
     return user
 
 
-@router.post("/login")
-def login(body: LoginRequest, session: Annotated[Session, Depends(get_db)]) -> LoginResponse:
-    user = find_user(session, body.email.strip())
-    if user is None or not verify_password(body.password, user.password_hash or ""):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Wrong email or password.")
-    return LoginResponse(token=issue_token(user))
-
-
-@router.get("/me")
-def me(user: Annotated[User, Depends(current_user)]) -> CurrentUser:
+def _current_user(user: User) -> CurrentUser:
     return CurrentUser(
         id=str(getattr(user, _KEY)),
         email=user.email,
         username=getattr(user, "username", None),
         role=user.role,
     )
+
+
+@router.post(
+    "/login",
+    responses={INVALID_CREDENTIALS.status_code: {"description": INVALID_CREDENTIALS.detail}},
+)
+def login(body: LoginRequest, db: Annotated[Session, Depends(get_db)]) -> LoginResponse:
+    """AC-004: sign in with a correct email and password. AC-005/NFR-005: a wrong email,
+    a wrong password and a suspended account (NFR-004) all get the same generic error,
+    so none of them is revealed to the caller."""
+    user = find_user(db, body.email.strip())
+    if user is None or user.is_suspended or not verify_password(body.password, user.password_hash):
+        raise INVALID_CREDENTIALS
+    token = issue_session(db, user)
+    db.commit()
+    return LoginResponse(user=_current_user(user), token=token)
+
+
+@router.get(
+    "/me",
+    responses={NOT_SIGNED_IN.status_code: {"description": NOT_SIGNED_IN.detail}},
+)
+def me(user: Annotated[User, Depends(current_user)]) -> CurrentUser:
+    return _current_user(user)

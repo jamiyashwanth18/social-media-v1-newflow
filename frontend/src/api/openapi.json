@@ -12,6 +12,7 @@
           "Auth"
         ],
         "summary": "Login",
+        "description": "AC-004: sign in with a correct email and password. AC-005/NFR-005: a wrong email,\na wrong password and a suspended account (NFR-004) all get the same generic error,\nso none of them is revealed to the caller.",
         "operationId": "login_auth_login_post",
         "requestBody": {
           "content": {
@@ -33,6 +34,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Incorrect email or password."
           },
           "422": {
             "description": "Validation Error",
@@ -64,6 +68,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Sign in first."
           }
         },
         "security": [
@@ -109,6 +116,29 @@
             "description": "That password does not meet the minimum strength rule."
           }
         }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Logout",
+        "description": "AC-006/NFR-004: revoke the caller's session. `current_user` already proved the\ntoken names a valid session, so `credentials` here is always present.",
+        "operationId": "logout_auth_logout_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Sign in first."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/users/{username}": {
@@ -248,6 +278,7 @@
           },
           "email": {
             "type": "string",
+            "format": "email",
             "title": "Email"
           },
           "username": {
@@ -272,7 +303,8 @@
           "email",
           "role"
         ],
-        "title": "CurrentUser"
+        "title": "CurrentUser",
+        "description": "The signed-in member: what GET /auth/me returns, and the `user` of a login\nresponse. Never carries the password or its hash."
       },
       "HTTPValidationError": {
         "properties": {
@@ -291,10 +323,12 @@
         "properties": {
           "email": {
             "type": "string",
+            "format": "email",
             "title": "Email"
           },
           "password": {
             "type": "string",
+            "minLength": 1,
             "title": "Password"
           }
         },
@@ -303,10 +337,14 @@
           "email",
           "password"
         ],
-        "title": "LoginRequest"
+        "title": "LoginRequest",
+        "description": "Everything POST /auth/login needs (AC-004). Both fields are required so a blank\none fails validation (422) before the generic invalid-credentials check (AC-005)."
       },
       "LoginResponse": {
         "properties": {
+          "user": {
+            "$ref": "#/components/schemas/CurrentUser"
+          },
           "token": {
             "type": "string",
             "title": "Token"
@@ -314,9 +352,11 @@
         },
         "type": "object",
         "required": [
+          "user",
           "token"
         ],
-        "title": "LoginResponse"
+        "title": "LoginResponse",
+        "description": "200 body of POST /auth/login: the signed-in member and a session token\n(AC-004)."
       },
       "MemberRead": {
         "properties": {
