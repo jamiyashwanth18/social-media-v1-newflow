@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -7,7 +7,16 @@ import { api } from "@/api/client";
 import { apiError, apiOk } from "@/api/test-responses";
 import Screen from "./Feed";
 
-vi.mock("@/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
+vi.mock("@/api/client", () => ({
+  api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() },
+}));
+
+function mockHomeFeed(
+  items: { id: string; text: string; publishedAt: string }[],
+  nextPage: number | null = null,
+) {
+  vi.mocked(api.GET).mockResolvedValue(apiOk({ items, nextPage }));
+}
 
 const mockNavigate = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/navigate", () => ({ useNavigate: () => mockNavigate }));
@@ -87,5 +96,185 @@ describe("Feed compose box", () => {
       "Something went wrong publishing your post. Try again.",
     );
     expect(composer()).toHaveValue("A thought that the server rejects.");
+  });
+});
+
+describe("Feed post delete", () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const MINE_TEXT =
+    "Three years of notebooks in a box under the desk. Keeping two, recycling the rest, and I already feel lighter.";
+  const OTHERS_TEXT =
+    "Spent the morning rewriting the first paragraph of the report eleven times. The twelfth one was the first draft again.";
+
+  it("[AC-022] deletes the owner's post after confirming and removes it from the feed", async () => {
+    vi.mocked(api.DELETE).mockResolvedValueOnce(apiOk(undefined, 204));
+
+    renderScreen();
+    const item = screen.getByText(MINE_TEXT).closest("li");
+    expect(item).not.toBeNull();
+
+    await userEvent.click(within(item as HTMLElement).getByRole("button", { name: /Delete/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Delete post" }));
+
+    expect(api.DELETE).toHaveBeenCalledWith("/posts/{post_id}", {
+      params: { path: { post_id: "p-306" } },
+    });
+    await waitFor(() => {
+      expect(screen.queryByText(MINE_TEXT)).not.toBeInTheDocument();
+    });
+    expect(await screen.findByRole("status")).toHaveTextContent("Post deleted.");
+  });
+
+  it("[AC-022] shows an error and keeps the post when deleting fails", async () => {
+    vi.mocked(api.DELETE).mockResolvedValueOnce(apiError({}, 500));
+
+    renderScreen();
+    const item = screen.getByText(MINE_TEXT).closest("li");
+
+    await userEvent.click(within(item as HTMLElement).getByRole("button", { name: /Delete/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Delete post" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Something went wrong deleting your post. Try again.",
+    );
+    expect(screen.getByText(MINE_TEXT)).toBeInTheDocument();
+  });
+
+  it("[AC-023] shows no delete control on another member's post", async () => {
+    renderScreen();
+    const item = screen.getByText(OTHERS_TEXT).closest("li");
+    expect(item).not.toBeNull();
+    expect(
+      within(item as HTMLElement).queryByRole("button", { name: /Delete/ }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe("Feed post edit", () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("[AC-020] edits an owned post within the character limit and marks it as edited", async () => {
+    vi.mocked(api.PATCH).mockResolvedValueOnce(
+      apiOk({
+        id: "p-306",
+        text: "Two years of notebooks, actually. I recounted.",
+        publishedAt: "2026-12-17T16:00:00Z",
+        isEdited: true,
+      }),
+    );
+
+    renderScreen();
+    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const editBox = screen.getByLabelText("Edit your post");
+    await userEvent.clear(editBox);
+    await userEvent.type(editBox, "Two years of notebooks, actually. I recounted.");
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(api.PATCH).toHaveBeenCalledWith("/posts/{post_id}", {
+      params: { path: { post_id: "p-306" } },
+      body: { text: "Two years of notebooks, actually. I recounted." },
+    });
+    expect(
+      await screen.findByText("Two years of notebooks, actually. I recounted."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Post updated. It now shows as edited.");
+  });
+
+  it("[AC-020] shows an error and keeps editing open when saving the edit fails", async () => {
+    vi.mocked(api.PATCH).mockResolvedValueOnce(apiError({}, 500));
+
+    renderScreen();
+    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const editBox = screen.getByLabelText("Edit your post");
+    await userEvent.clear(editBox);
+    await userEvent.type(editBox, "A replacement thought.");
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Something went wrong updating your post. Try again.",
+    );
+    expect(editBox).toHaveValue("A replacement thought.");
+  });
+
+  it("[AC-021] hides the edit action on posts owned by another member", async () => {
+    renderScreen();
+    expect(screen.getAllByRole("button", { name: "Edit" })).toHaveLength(1);
+  });
+});
+
+describe("Feed home feed", () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("[AC-029] shows the posts from GET /feed/home in the order the feed returns them", async () => {
+    mockHomeFeed([
+      { id: "h-2", text: "Second most recent thought.", publishedAt: "2026-12-17T15:00:00Z" },
+      { id: "h-1", text: "An older thought.", publishedAt: "2026-12-16T10:00:00Z" },
+    ]);
+
+    renderScreen();
+
+    const list = await screen.findByTestId("home-feed-list");
+    const items = within(list).getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveTextContent("Second most recent thought.");
+    expect(items[1]).toHaveTextContent("An older thought.");
+    expect(api.GET).toHaveBeenCalledWith("/feed/home", { params: { query: { page: 1 } } });
+  });
+
+  it("[AC-030] shows the empty-state message suggesting to explore or follow people", async () => {
+    mockHomeFeed([]);
+
+    renderScreen();
+
+    expect(await screen.findByText("Your home feed is quiet")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "You are not following anyone who has posted yet, or they have not posted. Explore recent thoughts from across the service, or follow people from their profile to see their posts here.",
+      ),
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Browse explore" }));
+    expect(
+      await screen.findByText(
+        "Every recipe that says rest for 20 minutes really means go and do the dishes.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("[AC-031] shows a control to load the next page and appends the posts it returns", async () => {
+    vi.mocked(api.GET)
+      .mockResolvedValueOnce(
+        apiOk({
+          items: [{ id: "h-1", text: "First page post.", publishedAt: "2026-12-17T15:00:00Z" }],
+          nextPage: 2,
+        }),
+      )
+      .mockResolvedValueOnce(
+        apiOk({
+          items: [{ id: "h-2", text: "Second page post.", publishedAt: "2026-12-16T15:00:00Z" }],
+          nextPage: null,
+        }),
+      );
+
+    renderScreen();
+
+    expect(await screen.findByText("First page post.")).toBeInTheDocument();
+    const loadMore = screen.getByRole("button", { name: "Load more" });
+
+    await userEvent.click(loadMore);
+
+    expect(await screen.findByText("Second page post.")).toBeInTheDocument();
+    expect(screen.getByText("First page post.")).toBeInTheDocument();
+    expect(api.GET).toHaveBeenNthCalledWith(2, "/feed/home", {
+      params: { query: { page: 2 } },
+    });
+    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
   });
 });

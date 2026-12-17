@@ -4,7 +4,8 @@ import { useParams } from "react-router-dom";
 import { Avatar, Button, Empty, Input, Label, Textarea } from "@/lib/ui";
 import { brand } from "@/lib/brand";
 import { api } from "@/api/client";
-import { getSessionToken } from "@/lib/api";
+import { clearSessionToken, getSessionToken } from "@/lib/api";
+import { useNavigate } from "@/lib/navigate";
 import type { components } from "@/api/schema";
 
 type ProfileResponse = components["schemas"]["ProfileResponse"];
@@ -29,6 +30,7 @@ function formatPostDate(iso: string): string {
 export default function Screen() {
   const { username: routeUsername } = useParams<{ username: string }>();
   const isOwnProfile = !routeUsername;
+  const navigate = useNavigate();
 
   const [username, setUsername] = React.useState<string | undefined>(routeUsername);
 
@@ -56,6 +58,18 @@ export default function Screen() {
   const [following, setFollowing] = React.useState(false);
   const [followPending, setFollowPending] = React.useState(false);
   const [followError, setFollowError] = React.useState("");
+
+  // AC-022 / AC-023: only the signed-in owner's own profile offers a delete control
+  // for a post, and only after a confirm step.
+  const [confirmDeleteId, setConfirmDeleteId] = React.useState<string | null>(null);
+  const [deletingId, setDeletingId] = React.useState<string | null>(null);
+  const [deleteError, setDeleteError] = React.useState("");
+
+  // US-003: a signed-in member permanently deletes their own account and data.
+  // AC-010: deletion asks for confirmation first; cancelling leaves everything unchanged.
+  const [confirmingDelete, setConfirmingDelete] = React.useState(false);
+  const [deletingAccount, setDeletingAccount] = React.useState(false);
+  const [accountDeleteError, setAccountDeleteError] = React.useState("");
 
   const loadProfile = React.useCallback(async (name: string) => {
     setProfileLoading(true);
@@ -220,6 +234,45 @@ export default function Screen() {
     );
   }, [profile]);
 
+  // AC-022: the owner deletes their own post and confirms, removing it from the
+  // displayed list. AC-023: this is only ever reachable from the owner's own
+  // profile (see `isOwnProfile` below), so another member's post cannot be deleted
+  // from here.
+  async function handleDeletePost(postId: string) {
+    setDeletingId(postId);
+    setDeleteError("");
+    const { error } = await api.DELETE("/posts/{post_id}", {
+      params: { path: { post_id: postId } },
+    });
+    setDeletingId(null);
+    if (error) {
+      setDeleteError("Something went wrong deleting your post. Try again.");
+      return;
+    }
+    setPosts((current) => current.filter((post) => post.id !== postId));
+    setConfirmDeleteId(null);
+  }
+
+  // AC-008: confirming deletion calls the endpoint, ends the member's session and sends
+  // them back to sign in. AC-010: cancelling only closes the confirmation step.
+  async function handleConfirmDeleteAccount() {
+    setDeletingAccount(true);
+    setAccountDeleteError("");
+    const { error } = await api.DELETE("/account", { body: { confirm: true } });
+    setDeletingAccount(false);
+    if (error) {
+      setAccountDeleteError("Something went wrong. Try again.");
+      return;
+    }
+    clearSessionToken();
+    navigate("sign-in");
+  }
+
+  function handleCancelDeleteAccount() {
+    setConfirmingDelete(false);
+    setAccountDeleteError("");
+  }
+
   const panel = {
     backgroundColor: SURFACE,
     border: "1px solid " + HAIR,
@@ -282,6 +335,49 @@ export default function Screen() {
             <p role="alert" className="mt-2 text-sm">
               {followError}
             </p>
+          ) : null}
+
+          {isOwnProfile && !editing ? (
+            <div className="mt-3">
+              {!confirmingDelete ? (
+                <Button
+                  variant="secondary"
+                  data-testid="delete-account-btn"
+                  onClick={() => setConfirmingDelete(true)}
+                >
+                  Delete account
+                </Button>
+              ) : (
+                <div className="p-6" style={panel}>
+                  <p className="text-base leading-relaxed">
+                    This permanently deletes your account, profile, posts, replies, likes and follow
+                    relationships, and ends your sessions. This cannot be undone.
+                  </p>
+                  {accountDeleteError ? (
+                    <p role="alert" data-testid="delete-account-error" className="mt-3 text-sm">
+                      {accountDeleteError}
+                    </p>
+                  ) : null}
+                  <div className="mt-4 flex gap-2">
+                    <Button
+                      data-testid="confirm-delete-btn"
+                      disabled={deletingAccount}
+                      onClick={() => void handleConfirmDeleteAccount()}
+                    >
+                      {deletingAccount ? "Deleting…" : "Delete my account"}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      data-testid="cancel-delete-btn"
+                      disabled={deletingAccount}
+                      onClick={handleCancelDeleteAccount}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
           ) : null}
 
           {isOwnProfile && editing ? (
@@ -369,6 +465,55 @@ export default function Screen() {
                       <p className="mt-3 text-xs" style={{ color: brand.neutralColor }}>
                         {formatPostDate(post.publishedAt)}
                       </p>
+                      {isOwnProfile ? (
+                        confirmDeleteId === post.id ? (
+                          <div
+                            className="mt-3"
+                            role="alertdialog"
+                            aria-label="Confirm deleting this post"
+                          >
+                            <p className="text-sm">Delete this post?</p>
+                            {deleteError ? (
+                              <p role="alert" className="mt-2 text-sm">
+                                {deleteError}
+                              </p>
+                            ) : null}
+                            <div className="mt-2 flex gap-2">
+                              <Button
+                                type="button"
+                                data-testid={`confirm-delete-post-${post.id}`}
+                                disabled={deletingId === post.id}
+                                onClick={() => void handleDeletePost(post.id)}
+                              >
+                                {deletingId === post.id ? "Deleting…" : "Yes, delete it"}
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                onClick={() => {
+                                  setConfirmDeleteId(null);
+                                  setDeleteError("");
+                                }}
+                              >
+                                Keep it
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            className="mt-3"
+                            data-testid={`delete-post-${post.id}`}
+                            onClick={() => {
+                              setConfirmDeleteId(post.id);
+                              setDeleteError("");
+                            }}
+                          >
+                            Delete post
+                          </Button>
+                        )
+                      ) : null}
                     </li>
                   ))}
                 </ul>

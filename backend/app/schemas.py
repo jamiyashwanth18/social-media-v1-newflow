@@ -133,7 +133,8 @@ class PostSummary(ApiModel):
 class PostDetailResponse(ApiModel):
     """200 body of `GET /posts/{id}` (US-010): a single public post, with its like
     count and whether the caller liked it. `liked_by_viewer` is always `false` for a
-    signed-out caller, since there is no one to have liked it.
+    signed-out caller, since there is no one to have liked it. `is_edited` is `true`
+    once the owner has saved an edit to it (AC-020).
     """
 
     id: str
@@ -141,6 +142,27 @@ class PostDetailResponse(ApiModel):
     published_at: datetime
     like_count: int
     liked_by_viewer: bool
+    is_edited: bool
+
+
+class PostUpdateRequest(ApiModel):
+    """Body of `PATCH /posts/{id}` (AC-020): the post's new text. Capped at the same
+    ~500-character limit as creation; a blank or over-limit value fails validation (422)
+    before any ownership check runs.
+    """
+
+    text: Annotated[str, Field(min_length=1, max_length=500)]
+
+
+class PostUpdateResponse(ApiModel):
+    """200 body of `PATCH /posts/{id}` (AC-020): the post with its updated text, now
+    marked as edited.
+    """
+
+    id: str
+    text: str
+    published_at: datetime
+    is_edited: bool
 
 
 class ProfilePostsResponse(ApiModel):
@@ -151,6 +173,25 @@ class ProfilePostsResponse(ApiModel):
     items: list[PostSummary]
     page: int
     has_more: bool
+
+
+class AccountDeleteRequest(ApiModel):
+    """Body of `DELETE /account` (AC-008, AC-010): the caller must explicitly confirm
+    the deletion. `confirm=false` (or omitted) leaves the account and data unchanged
+    (AC-010); only `confirm=true` deletes it."""
+
+    confirm: bool = False
+
+
+class HomeFeedResponse(ApiModel):
+    """200 body of `GET /feed/home` (AC-029, AC-030, AC-031): the signed-in caller's
+    follow-based feed, newest first, 20 posts per page. `items` is empty when the
+    caller follows nobody or those they follow have not posted (AC-030). `next_page`
+    is the page number to request next, or `null` when this is the last page.
+    """
+
+    items: list[PostSummary]
+    next_page: int | None
 
 
 class FollowResponse(ApiModel):

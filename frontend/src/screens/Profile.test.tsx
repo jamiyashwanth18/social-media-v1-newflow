@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import { apiError, apiOk } from "@/api/test-responses";
-import { clearSessionToken, setSessionToken } from "@/lib/api";
+import { clearSessionToken, getSessionToken, setSessionToken } from "@/lib/api";
 import Screen from "./Profile";
 
 vi.mock("@/api/client", () => ({
@@ -325,5 +325,192 @@ describe("Profile screen", () => {
 
     expect(await screen.findByText("Elinore Vance")).toBeInTheDocument();
     expect(screen.queryByTestId("follow-btn")).not.toBeInTheDocument();
+  });
+
+  it("[AC-022] deletes the owner's post after confirming and removes it from the profile", async () => {
+    vi.mocked(api.GET).mockImplementation((path) => {
+      if (path === "/auth/me")
+        return Promise.resolve(
+          apiOk({ id: "u-1", email: "elinore@example.com", username: "elinore", role: "member" }),
+        );
+      if (path === "/users/{username}") return Promise.resolve(apiOk(PROFILE));
+      return Promise.resolve(
+        apiOk({
+          items: [
+            {
+              id: "p-1",
+              text: "Cut four seconds of silence out of a documentary.",
+              publishedAt: "2026-12-16T08:40:00Z",
+            },
+          ],
+          page: 1,
+          hasMore: false,
+        }),
+      );
+    });
+    vi.mocked(api.DELETE).mockResolvedValue(apiOk(undefined, 204));
+
+    renderOwnProfile();
+
+    expect(
+      await screen.findByText("Cut four seconds of silence out of a documentary."),
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByTestId("delete-post-p-1"));
+    await userEvent.click(screen.getByTestId("confirm-delete-post-p-1"));
+
+    expect(api.DELETE).toHaveBeenCalledWith("/posts/{post_id}", {
+      params: { path: { post_id: "p-1" } },
+    });
+    await waitFor(() => {
+      expect(
+        screen.queryByText("Cut four seconds of silence out of a documentary."),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  it("[AC-022] shows an error and keeps the post when deleting fails", async () => {
+    vi.mocked(api.GET).mockImplementation((path) => {
+      if (path === "/auth/me")
+        return Promise.resolve(
+          apiOk({ id: "u-1", email: "elinore@example.com", username: "elinore", role: "member" }),
+        );
+      if (path === "/users/{username}") return Promise.resolve(apiOk(PROFILE));
+      return Promise.resolve(
+        apiOk({
+          items: [
+            {
+              id: "p-1",
+              text: "Cut four seconds of silence out of a documentary.",
+              publishedAt: "2026-12-16T08:40:00Z",
+            },
+          ],
+          page: 1,
+          hasMore: false,
+        }),
+      );
+    });
+    vi.mocked(api.DELETE).mockResolvedValue(apiError({}, 500));
+
+    renderOwnProfile();
+
+    expect(
+      await screen.findByText("Cut four seconds of silence out of a documentary."),
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByTestId("delete-post-p-1"));
+    await userEvent.click(screen.getByTestId("confirm-delete-post-p-1"));
+
+    expect(
+      await screen.findByText("Something went wrong deleting your post. Try again."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Cut four seconds of silence out of a documentary."),
+    ).toBeInTheDocument();
+  });
+
+  it("[AC-023] shows no delete control on another member's post", async () => {
+    vi.mocked(api.GET).mockImplementation((path) => {
+      if (path === "/users/{username}") return Promise.resolve(apiOk(PROFILE));
+      return Promise.resolve(
+        apiOk({
+          items: [
+            {
+              id: "p-1",
+              text: "Cut four seconds of silence out of a documentary.",
+              publishedAt: "2026-12-16T08:40:00Z",
+            },
+          ],
+          page: 1,
+          hasMore: false,
+        }),
+      );
+    });
+
+    renderScreen();
+
+    expect(
+      await screen.findByText("Cut four seconds of silence out of a documentary."),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("delete-post-p-1")).not.toBeInTheDocument();
+  });
+
+  it("[AC-008] confirming deletion calls the endpoint, ends the session and signs the member out", async () => {
+    const user = userEvent.setup();
+    setSessionToken(crypto.randomUUID());
+    vi.mocked(api.GET).mockImplementation((path) => {
+      if (path === "/auth/me")
+        return Promise.resolve(
+          apiOk({ id: "u-1", email: "elinore@example.com", username: "elinore", role: "member" }),
+        );
+      if (path === "/users/{username}") return Promise.resolve(apiOk(PROFILE));
+      return Promise.resolve(apiOk({ items: [], page: 1, hasMore: false }));
+    });
+    vi.mocked(api.DELETE).mockResolvedValue(apiOk(undefined, 204));
+
+    renderOwnProfile();
+
+    expect(await screen.findByText("Elinore Vance")).toBeInTheDocument();
+    await user.click(screen.getByTestId("delete-account-btn"));
+    await user.click(screen.getByTestId("confirm-delete-btn"));
+
+    await waitFor(() => {
+      expect(vi.mocked(api.DELETE)).toHaveBeenCalledWith(
+        "/account",
+        expect.objectContaining({ body: { confirm: true } }),
+      );
+    });
+    await waitFor(() => {
+      expect(getSessionToken()).toBeNull();
+    });
+  });
+
+  it("[AC-010] cancelling the confirmation leaves the account unchanged", async () => {
+    const user = userEvent.setup();
+    setSessionToken(crypto.randomUUID());
+    vi.mocked(api.GET).mockImplementation((path) => {
+      if (path === "/auth/me")
+        return Promise.resolve(
+          apiOk({ id: "u-1", email: "elinore@example.com", username: "elinore", role: "member" }),
+        );
+      if (path === "/users/{username}") return Promise.resolve(apiOk(PROFILE));
+      return Promise.resolve(apiOk({ items: [], page: 1, hasMore: false }));
+    });
+
+    renderOwnProfile();
+
+    expect(await screen.findByText("Elinore Vance")).toBeInTheDocument();
+    await user.click(screen.getByTestId("delete-account-btn"));
+    expect(screen.getByTestId("confirm-delete-btn")).toBeInTheDocument();
+
+    await user.click(screen.getByTestId("cancel-delete-btn"));
+
+    expect(screen.queryByTestId("confirm-delete-btn")).not.toBeInTheDocument();
+    expect(vi.mocked(api.DELETE)).not.toHaveBeenCalled();
+    expect(getSessionToken()).not.toBeNull();
+    expect(await screen.findByText("Elinore Vance")).toBeInTheDocument();
+  });
+
+  it("[AC-008] shows an error and keeps the account when deletion fails", async () => {
+    const user = userEvent.setup();
+    setSessionToken(crypto.randomUUID());
+    vi.mocked(api.GET).mockImplementation((path) => {
+      if (path === "/auth/me")
+        return Promise.resolve(
+          apiOk({ id: "u-1", email: "elinore@example.com", username: "elinore", role: "member" }),
+        );
+      if (path === "/users/{username}") return Promise.resolve(apiOk(PROFILE));
+      return Promise.resolve(apiOk({ items: [], page: 1, hasMore: false }));
+    });
+    vi.mocked(api.DELETE).mockResolvedValue(apiError({}, 400));
+
+    renderOwnProfile();
+
+    expect(await screen.findByText("Elinore Vance")).toBeInTheDocument();
+    await user.click(screen.getByTestId("delete-account-btn"));
+    await user.click(screen.getByTestId("confirm-delete-btn"));
+
+    expect(await screen.findByText("Something went wrong. Try again.")).toBeInTheDocument();
+    expect(getSessionToken()).not.toBeNull();
   });
 });

@@ -392,6 +392,52 @@
         ]
       }
     },
+    "/account": {
+      "delete": {
+        "tags": [
+          "Account"
+        ],
+        "summary": "Delete Account",
+        "description": "AC-008/AC-009/NFR-007: permanently delete the caller's account, profile, posts,\nreplies, likes and follow relationships (removed or anonymised), and end all of\ntheir active sessions (NFR-004), so signing in with the old credentials fails\nafterwards.\n\nAC-010: `confirm=false` (or omitted) is rejected (400) and nothing changes.",
+        "operationId": "delete_account_account_delete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountDeleteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "400": {
+            "description": "Confirm the deletion before it can proceed."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/posts": {
       "post": {
         "tags": [
@@ -448,7 +494,7 @@
           "Posts"
         ],
         "summary": "Get Post",
-        "description": "US-010: a public post, with its like count and whether the caller liked it. Public:\nno sign-in required. Scaffolded: no persistence yet.",
+        "description": "US-010: a public post, with its like count and whether the caller liked it. Public:\nno sign-in required. AC-022: a deleted post is reported as not found. Likes are\nnot part of this sprint's work, so `like_count` and `liked_by_viewer` stay at their\ndefault values; `is_edited` reflects AC-020.",
         "operationId": "get_post_posts__post_id__get",
         "parameters": [
           {
@@ -474,6 +520,172 @@
           },
           "404": {
             "description": "No post exists with this id."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Update Post",
+        "description": "AC-020: edit the text of a post the caller owns and mark it as edited. AC-021 /\nNFR-006: refused when the caller did not create the post. Required-field and\ncharacter-limit validation is the request model itself (`PostUpdateRequest`).",
+        "operationId": "update_post_posts__post_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostUpdateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "403": {
+            "description": "You can only edit or delete your own posts."
+          },
+          "404": {
+            "description": "No post exists with this id."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Delete Post",
+        "description": "AC-022: the owner deletes their own post, removing it from their profile, feeds\nand the explore timeline. AC-023: a signed-in member who does not own the post is\nrefused.",
+        "operationId": "delete_post_posts__post_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "403": {
+            "description": "You can only edit or delete your own posts."
+          },
+          "404": {
+            "description": "No post exists with this id."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/feed/home": {
+      "get": {
+        "tags": [
+          "Feed"
+        ],
+        "summary": "Get Home Feed",
+        "description": "AC-029: posts from followed members, newest first. AC-030: an empty `items`\nlist when the caller follows nobody or those they follow have no posts. AC-031:\n20 posts per page, with `next_page` pointing at the next page.",
+        "operationId": "get_home_feed_feed_home_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeFeedResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
           },
           "422": {
             "description": "Validation Error",
@@ -514,6 +726,18 @@
   },
   "components": {
     "schemas": {
+      "AccountDeleteRequest": {
+        "properties": {
+          "confirm": {
+            "type": "boolean",
+            "title": "Confirm",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "AccountDeleteRequest",
+        "description": "Body of `DELETE /account` (AC-008, AC-010): the caller must explicitly confirm\nthe deletion. `confirm=false` (or omitted) leaves the account and data unchanged\n(AC-010); only `confirm=true` deletes it."
+      },
       "CurrentUser": {
         "properties": {
           "id": {
@@ -576,6 +800,35 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HomeFeedResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PostSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "nextPage": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextpage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "nextPage"
+        ],
+        "title": "HomeFeedResponse",
+        "description": "200 body of `GET /feed/home` (AC-029, AC-030, AC-031): the signed-in caller's\nfollow-based feed, newest first, 20 posts per page. `items` is empty when the\ncaller follows nobody or those they follow have not posted (AC-030). `next_page`\nis the page number to request next, or `null` when this is the last page."
       },
       "LoginRequest": {
         "properties": {
@@ -689,6 +942,10 @@
           "likedByViewer": {
             "type": "boolean",
             "title": "Likedbyviewer"
+          },
+          "isEdited": {
+            "type": "boolean",
+            "title": "Isedited"
           }
         },
         "type": "object",
@@ -697,10 +954,11 @@
           "text",
           "publishedAt",
           "likeCount",
-          "likedByViewer"
+          "likedByViewer",
+          "isEdited"
         ],
         "title": "PostDetailResponse",
-        "description": "200 body of `GET /posts/{id}` (US-010): a single public post, with its like\ncount and whether the caller liked it. `liked_by_viewer` is always `false` for a\nsigned-out caller, since there is no one to have liked it."
+        "description": "200 body of `GET /posts/{id}` (US-010): a single public post, with its like\ncount and whether the caller liked it. `liked_by_viewer` is always `false` for a\nsigned-out caller, since there is no one to have liked it. `is_edited` is `true`\nonce the owner has saved an edit to it (AC-020)."
       },
       "PostSummary": {
         "properties": {
@@ -726,6 +984,52 @@
         ],
         "title": "PostSummary",
         "description": "One post in a member's public post list (AC-011): just enough to show it in a feed.\n\nAlso the 201 body of `POST /posts` (AC-017): the published post, with its text and\nthe time it was created."
+      },
+      "PostUpdateRequest": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "PostUpdateRequest",
+        "description": "Body of `PATCH /posts/{id}` (AC-020): the post's new text. Capped at the same\n~500-character limit as creation; a blank or over-limit value fails validation (422)\nbefore any ownership check runs."
+      },
+      "PostUpdateResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Publishedat"
+          },
+          "isEdited": {
+            "type": "boolean",
+            "title": "Isedited"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "text",
+          "publishedAt",
+          "isEdited"
+        ],
+        "title": "PostUpdateResponse",
+        "description": "200 body of `PATCH /posts/{id}` (AC-020): the post with its updated text, now\nmarked as edited."
       },
       "ProfilePostsResponse": {
         "properties": {

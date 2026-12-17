@@ -185,6 +185,31 @@ export interface paths {
         patch: operations["update_profile_account_profile_patch"];
         trace?: never;
     };
+    "/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Account
+         * @description AC-008/AC-009/NFR-007: permanently delete the caller's account, profile, posts,
+         *     replies, likes and follow relationships (removed or anonymised), and end all of
+         *     their active sessions (NFR-004), so signing in with the old credentials fails
+         *     afterwards.
+         *
+         *     AC-010: `confirm=false` (or omitted) is rejected (400) and nothing changes.
+         */
+        delete: operations["delete_account_account_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/posts": {
         parameters: {
             query?: never;
@@ -217,9 +242,45 @@ export interface paths {
         /**
          * Get Post
          * @description US-010: a public post, with its like count and whether the caller liked it. Public:
-         *     no sign-in required. Scaffolded: no persistence yet.
+         *     no sign-in required. AC-022: a deleted post is reported as not found. Likes are
+         *     not part of this sprint's work, so `like_count` and `liked_by_viewer` stay at their
+         *     default values; `is_edited` reflects AC-020.
          */
         get: operations["get_post_posts__post_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Post
+         * @description AC-022: the owner deletes their own post, removing it from their profile, feeds
+         *     and the explore timeline. AC-023: a signed-in member who does not own the post is
+         *     refused.
+         */
+        delete: operations["delete_post_posts__post_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Post
+         * @description AC-020: edit the text of a post the caller owns and mark it as edited. AC-021 /
+         *     NFR-006: refused when the caller did not create the post. Required-field and
+         *     character-limit validation is the request model itself (`PostUpdateRequest`).
+         */
+        patch: operations["update_post_posts__post_id__patch"];
+        trace?: never;
+    };
+    "/feed/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Home Feed
+         * @description AC-029: posts from followed members, newest first. AC-030: an empty `items`
+         *     list when the caller follows nobody or those they follow have no posts. AC-031:
+         *     20 posts per page, with `next_page` pointing at the next page.
+         */
+        get: operations["get_home_feed_feed_home_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -253,6 +314,19 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AccountDeleteRequest
+         * @description Body of `DELETE /account` (AC-008, AC-010): the caller must explicitly confirm
+         *     the deletion. `confirm=false` (or omitted) leaves the account and data unchanged
+         *     (AC-010); only `confirm=true` deletes it.
+         */
+        AccountDeleteRequest: {
+            /**
+             * Confirm
+             * @default false
+             */
+            confirm: boolean;
+        };
+        /**
          * CurrentUser
          * @description The signed-in member: what GET /auth/me returns, and the `user` of a login
          *     response. Never carries the password or its hash.
@@ -284,6 +358,19 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * HomeFeedResponse
+         * @description 200 body of `GET /feed/home` (AC-029, AC-030, AC-031): the signed-in caller's
+         *     follow-based feed, newest first, 20 posts per page. `items` is empty when the
+         *     caller follows nobody or those they follow have not posted (AC-030). `next_page`
+         *     is the page number to request next, or `null` when this is the last page.
+         */
+        HomeFeedResponse: {
+            /** Items */
+            items: components["schemas"]["PostSummary"][];
+            /** Nextpage */
+            nextPage: number | null;
         };
         /**
          * LoginRequest
@@ -344,7 +431,8 @@ export interface components {
          * PostDetailResponse
          * @description 200 body of `GET /posts/{id}` (US-010): a single public post, with its like
          *     count and whether the caller liked it. `liked_by_viewer` is always `false` for a
-         *     signed-out caller, since there is no one to have liked it.
+         *     signed-out caller, since there is no one to have liked it. `is_edited` is `true`
+         *     once the owner has saved an edit to it (AC-020).
          */
         PostDetailResponse: {
             /** Id */
@@ -360,6 +448,8 @@ export interface components {
             likeCount: number;
             /** Likedbyviewer */
             likedByViewer: boolean;
+            /** Isedited */
+            isEdited: boolean;
         };
         /**
          * PostSummary
@@ -378,6 +468,34 @@ export interface components {
              * Format: date-time
              */
             publishedAt: string;
+        };
+        /**
+         * PostUpdateRequest
+         * @description Body of `PATCH /posts/{id}` (AC-020): the post's new text. Capped at the same
+         *     ~500-character limit as creation; a blank or over-limit value fails validation (422)
+         *     before any ownership check runs.
+         */
+        PostUpdateRequest: {
+            /** Text */
+            text: string;
+        };
+        /**
+         * PostUpdateResponse
+         * @description 200 body of `PATCH /posts/{id}` (AC-020): the post with its updated text, now
+         *     marked as edited.
+         */
+        PostUpdateResponse: {
+            /** Id */
+            id: string;
+            /** Text */
+            text: string;
+            /**
+             * Publishedat
+             * Format: date-time
+             */
+            publishedAt: string;
+            /** Isedited */
+            isEdited: boolean;
         };
         /**
          * ProfilePostsResponse
@@ -818,6 +936,51 @@ export interface operations {
             };
         };
     };
+    delete_account_account_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountDeleteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Confirm the deletion before it can proceed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     create_post_posts_post: {
         parameters: {
             query?: never;
@@ -880,6 +1043,150 @@ export interface operations {
             };
             /** @description No post exists with this id. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_post_posts__post_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You can only edit or delete your own posts. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No post exists with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_post_posts__post_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PostUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostUpdateResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You can only edit or delete your own posts. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No post exists with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_home_feed_feed_home_get: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeFeedResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

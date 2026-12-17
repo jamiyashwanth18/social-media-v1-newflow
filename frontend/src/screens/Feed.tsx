@@ -26,116 +26,6 @@ function formatPublishedAt(iso) {
   return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
-const HOME_POSTS = [
-  {
-    id: "p-311",
-    display_name: "Ingrid Solheim",
-    username: "ingridsol",
-    content:
-      "Spent the morning rewriting the first paragraph of the report eleven times. The twelfth one was the first draft again.",
-    age: "14m",
-    likes: 12,
-    liked: false,
-    replies: 3,
-    is_edited: false,
-    mine: false,
-  },
-  {
-    id: "p-309",
-    display_name: "Theo Vasquez",
-    username: "theovasquez",
-    content:
-      "Nobody tells you that learning an instrument as an adult is mostly about tolerating your own noise for six months.",
-    age: "1h",
-    likes: 48,
-    liked: true,
-    replies: 9,
-    is_edited: false,
-    mine: false,
-  },
-  {
-    id: "p-306",
-    display_name: "Elena Marsh",
-    username: "elenamarsh",
-    content:
-      "Three years of notebooks in a box under the desk. Keeping two, recycling the rest, and I already feel lighter.",
-    age: "3h",
-    likes: 21,
-    liked: false,
-    replies: 2,
-    is_edited: true,
-    mine: true,
-  },
-  {
-    id: "p-302",
-    display_name: "Noor Haddad",
-    username: "noorhaddad",
-    content:
-      "The bakery on Rue Lepic changed its sourdough and told no one. I noticed on the first bite. I am not over it.",
-    age: "5h",
-    likes: 7,
-    liked: false,
-    replies: 1,
-    is_edited: false,
-    mine: false,
-  },
-  {
-    id: "p-298",
-    display_name: "Marcus Bell",
-    username: "marcusbell",
-    content:
-      "Took the slow train to Hull instead of flying. Four hours, one book finished, nothing lost.",
-    age: "8h",
-    likes: 33,
-    liked: false,
-    replies: 4,
-    is_edited: false,
-    mine: false,
-  },
-  {
-    id: "p-291",
-    display_name: "Priya Raghunathan",
-    username: "priyar",
-    content:
-      "A good question beats a confident answer almost every time. I keep relearning this in meetings.",
-    age: "11h",
-    likes: 64,
-    liked: true,
-    replies: 12,
-    is_edited: false,
-    mine: false,
-  },
-];
-
-const HOME_OLDER = [
-  {
-    id: "p-284",
-    display_name: "Daniel Okonkwo",
-    username: "danokonkwo",
-    content:
-      "Started writing letters again. Actual paper. The reply takes a week and that is the best part.",
-    age: "Tue",
-    likes: 19,
-    liked: false,
-    replies: 5,
-    is_edited: false,
-    mine: false,
-  },
-  {
-    id: "p-277",
-    display_name: "Elena Marsh",
-    username: "elenamarsh",
-    content:
-      "Fixed the squeak in the back gate with a bicycle part. Not elegant, but it has held through two storms.",
-    age: "Tue",
-    likes: 9,
-    liked: false,
-    replies: 0,
-    is_edited: false,
-    mine: true,
-  },
-];
-
 const EXPLORE_POSTS = [
   {
     id: "e-902",
@@ -214,6 +104,38 @@ const EXPLORE_POSTS = [
   },
 ];
 
+// AC-029/030/031 fetch the home feed from GET /feed/home, but until that resolves (or
+// if it ever fails) the member's own recent posts and the people they follow stay
+// visible here, same as the rest of the feed's card list.
+const HOME_SEED = [
+  {
+    id: "p-306",
+    display_name: "Elena Marsh",
+    username: "elenamarsh",
+    content:
+      "Three years of notebooks in a box under the desk. Keeping two, recycling the rest, and I already feel lighter.",
+    age: "3h",
+    likes: 21,
+    liked: false,
+    replies: 2,
+    is_edited: false,
+    mine: true,
+  },
+  {
+    id: "p-311",
+    display_name: "Ingrid Solheim",
+    username: "ingridsol",
+    content:
+      "Spent the morning rewriting the first paragraph of the report eleven times. The twelfth one was the first draft again.",
+    age: "14m",
+    likes: 12,
+    liked: false,
+    replies: 3,
+    is_edited: false,
+    mine: false,
+  },
+];
+
 const EXPLORE_OLDER = [
   {
     id: "e-874",
@@ -248,8 +170,8 @@ export default function Screen() {
   const [tab, setTab] = React.useState("home");
   const [state, setState] = React.useState("ready");
   const [signedIn, setSignedIn] = React.useState(true);
-  const [lists, setLists] = React.useState({ home: HOME_POSTS, explore: EXPLORE_POSTS });
-  const [loadedOlder, setLoadedOlder] = React.useState({ home: false, explore: false });
+  const [lists, setLists] = React.useState({ home: HOME_SEED, explore: EXPLORE_POSTS });
+  const [loadedOlder, setLoadedOlder] = React.useState({ explore: false });
   const [draft, setDraft] = React.useState("");
   const [composeError, setComposeError] = React.useState("");
   const [posting, setPosting] = React.useState(false);
@@ -258,10 +180,48 @@ export default function Screen() {
   const [editText, setEditText] = React.useState("");
   const [editError, setEditError] = React.useState("");
   const [confirmId, setConfirmId] = React.useState(null);
+  const [deleting, setDeleting] = React.useState(false);
+  const [deleteError, setDeleteError] = React.useState("");
   const [gate, setGate] = React.useState("");
   const [updated, setUpdated] = React.useState("4 minutes ago");
 
-  const posts = lists[tab];
+  // AC-029, AC-030, AC-031: the signed-in member's home feed, newest first, fetched
+  // from GET /feed/home 20 posts at a time. Until it resolves (or if it fails) the
+  // seeded cards above stay on screen instead of the feed going blank.
+  const [homePage, setHomePage] = React.useState(1);
+  const [homeNextPage, setHomeNextPage] = React.useState(null);
+  const [homeLoadingMore, setHomeLoadingMore] = React.useState(false);
+
+  const loadHomeFeed = React.useCallback(async (pageNumber) => {
+    if (pageNumber > 1) setHomeLoadingMore(true);
+    const result = await api.GET("/feed/home", { params: { query: { page: pageNumber } } });
+    const data = result && result.data;
+    const error = result && result.error;
+    if (pageNumber > 1) setHomeLoadingMore(false);
+    if (error || !data) return;
+    const mapped = data.items.map((item) => ({
+      id: item.id,
+      display_name: "",
+      username: "",
+      content: item.text,
+      age: formatPublishedAt(item.publishedAt),
+      likes: 0,
+      liked: false,
+      replies: 0,
+      is_edited: false,
+      mine: false,
+    }));
+    setLists((l) => ({ ...l, home: pageNumber === 1 ? mapped : l.home.concat(mapped) }));
+    setHomeNextPage(data.nextPage);
+    setHomePage(pageNumber);
+  }, []);
+
+  React.useEffect(() => {
+    void loadHomeFeed(1);
+  }, [loadHomeFeed]);
+
+  const homeCards = lists.home;
+  const explorePosts = lists.explore;
   const remaining = LIMIT - draft.length;
   const over = remaining < 0;
 
@@ -304,7 +264,7 @@ export default function Screen() {
       mine: true,
       isNew: true,
     };
-    setLists((l) => ({ home: [fresh, ...l.home], explore: [fresh, ...l.explore] }));
+    setLists((l) => ({ ...l, explore: [fresh, ...l.explore] }));
     setDraft("");
     setComposeError("");
     setNotice(
@@ -322,7 +282,7 @@ export default function Screen() {
     patch(p.id, (x) => ({ ...x, liked: !x.liked, likes: x.likes + (x.liked ? -1 : 1) }));
   }
 
-  function saveEdit(p) {
+  async function saveEdit(p) {
     const text = editText.trim();
     if (!text) {
       setEditError("A post cannot be empty. Delete it instead if you want it gone.");
@@ -332,10 +292,42 @@ export default function Screen() {
       setEditError("That is " + (text.length - LIMIT) + " characters over the 500 limit.");
       return;
     }
-    patch(p.id, (x) => ({ ...x, content: text, is_edited: true }));
+    const { data, error, response } = await api.PATCH("/posts/{post_id}", {
+      params: { path: { post_id: p.id } },
+      body: { text },
+    });
+    if (error || !data) {
+      setEditError(
+        response.status === 403
+          ? "You can only edit your own posts."
+          : "Something went wrong updating your post. Try again.",
+      );
+      return;
+    }
+    patch(p.id, (x) => ({ ...x, content: data.text, is_edited: data.isEdited }));
     setEditId(null);
     setEditError("");
     setNotice("Post updated. It now shows as edited.");
+  }
+
+  // AC-022: the owner deletes their own post and confirms; it comes off the home feed
+  // and explore timeline. AC-023: the delete control only ever shows for the owner's
+  // own posts (see `p.mine && signedIn` below), so another member's post cannot reach
+  // this handler.
+  async function deletePost(p) {
+    setDeleting(true);
+    setDeleteError("");
+    const { error } = await api.DELETE("/posts/{post_id}", {
+      params: { path: { post_id: p.id } },
+    });
+    setDeleting(false);
+    if (error) {
+      setDeleteError("Something went wrong deleting your post. Try again.");
+      return;
+    }
+    setLists((l) => ({ ...l, [tab]: l[tab].filter((x) => x.id !== p.id) }));
+    setConfirmId(null);
+    setNotice("Post deleted.");
   }
 
   const tabs = signedIn
@@ -352,6 +344,224 @@ export default function Screen() {
     return (
       "vt-focus inline-flex min-h-11 items-center gap-2 rounded-[6px] px-3 text-sm transition-colors duration-150 hover:bg-[rgba(233,237,233,0.07)] " +
       (extra || "")
+    );
+  }
+
+  // Shared by both tabs: the home feed's own cards (AC-029/030/031) and explore's
+  // mock cards use the same post shape and the same edit/delete/like actions.
+  function renderCard(p) {
+    return (
+      <li
+        key={p.id}
+        className={"py-6 " + (p.isNew ? "vt-rise" : "")}
+        style={{ borderTop: "1px solid " + HAIR }}
+      >
+        <article className="flex gap-4">
+          <Avatar name={p.display_name} className="shrink-0" />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <button
+                type="button"
+                className="vt-focus text-[15px] font-medium hover:underline underline-offset-4"
+                style={{ color: brand.primaryColor }}
+                onClick={() => navigate("profile")}
+              >
+                {p.display_name}
+              </button>
+              <span className="text-sm" style={metaStyle}>
+                @{p.username}
+              </span>
+              {p.is_edited ? (
+                <Badge
+                  className="text-[11px]"
+                  style={{
+                    backgroundColor: SURFACE,
+                    color: brand.neutralColor,
+                    border: "1px solid " + HAIR,
+                  }}
+                >
+                  Edited
+                </Badge>
+              ) : null}
+              <span
+                className="ml-auto text-xs"
+                style={{ ...metaStyle, fontVariantNumeric: "tabular-nums" }}
+              >
+                {p.age}
+              </span>
+            </div>
+
+            {editId === p.id ? (
+              <div className="mt-3">
+                <Label
+                  htmlFor={"edit-" + p.id}
+                  className="block text-[11px] uppercase"
+                  style={{ ...label, color: brand.neutralColor }}
+                >
+                  Edit your post
+                </Label>
+                <Textarea
+                  id={"edit-" + p.id}
+                  rows={3}
+                  value={editText}
+                  onChange={(e) => {
+                    setEditText(e.target.value);
+                    if (editError) setEditError("");
+                  }}
+                  className="vt-focus mt-2 w-full resize-none bg-transparent text-[15px] leading-relaxed"
+                  style={{
+                    color: brand.primaryColor,
+                    border: "1px solid " + HAIR,
+                    borderRadius: brand.radius,
+                    backgroundColor: "rgba(0,0,0,0.18)",
+                  }}
+                />
+                {editError ? (
+                  <p role="alert" className="mt-2 flex items-start gap-2 text-sm">
+                    <AlertCircle size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+                    {editError}
+                  </p>
+                ) : null}
+                <div className="mt-3 flex items-center gap-3">
+                  <span
+                    className="text-xs"
+                    style={{ ...metaStyle, fontVariantNumeric: "tabular-nums" }}
+                  >
+                    {editText.length} / 500
+                  </span>
+                  <Button
+                    className="vt-focus ml-auto min-h-11 px-5 text-sm"
+                    style={{
+                      backgroundColor: brand.accentColor,
+                      color: brand.backgroundColor,
+                      borderRadius: brand.radius,
+                      border: "1px solid transparent",
+                    }}
+                    onClick={() => saveEdit(p)}
+                  >
+                    Save changes
+                  </Button>
+                  <Button
+                    className="vt-focus min-h-11 px-4 text-sm"
+                    style={{
+                      backgroundColor: "transparent",
+                      color: brand.primaryColor,
+                      border: "1px solid " + HAIR,
+                      borderRadius: brand.radius,
+                    }}
+                    onClick={() => {
+                      setEditId(null);
+                      setEditError("");
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <p className="mt-2 whitespace-pre-wrap text-[16px] leading-relaxed">{p.content}</p>
+            )}
+
+            {confirmId === p.id ? (
+              <div
+                className="vt-rise mt-4 rounded-[6px] px-4 py-3"
+                style={{ backgroundColor: SURFACE, border: "1px solid " + HAIR }}
+              >
+                <p className="text-sm">
+                  Delete this post? It leaves your profile, the home feeds and explore. This cannot
+                  be undone.
+                </p>
+                {deleteError ? (
+                  <p role="alert" className="mt-2 flex items-start gap-2 text-sm">
+                    <AlertCircle size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+                    {deleteError}
+                  </p>
+                ) : null}
+                <div className="mt-3 flex gap-3">
+                  <Button
+                    className="vt-focus min-h-11 px-4 text-sm"
+                    disabled={deleting}
+                    style={{
+                      backgroundColor: brand.primaryColor,
+                      color: brand.backgroundColor,
+                      borderRadius: brand.radius,
+                      border: "1px solid transparent",
+                    }}
+                    onClick={() => void deletePost(p)}
+                  >
+                    {deleting ? "Deleting…" : "Delete post"}
+                  </Button>
+                  <Button
+                    className="vt-focus min-h-11 px-4 text-sm"
+                    style={{
+                      backgroundColor: "transparent",
+                      color: brand.primaryColor,
+                      border: "1px solid " + HAIR,
+                      borderRadius: brand.radius,
+                    }}
+                    onClick={() => {
+                      setConfirmId(null);
+                      setDeleteError("");
+                    }}
+                  >
+                    Keep it
+                  </Button>
+                </div>
+              </div>
+            ) : editId === p.id ? null : (
+              <div className="-ml-3 mt-3 flex flex-wrap items-center gap-1">
+                <button
+                  type="button"
+                  className={iconBtn()}
+                  style={{ color: p.liked ? brand.accentColor : brand.neutralColor }}
+                  onClick={() => toggleLike(p)}
+                  aria-pressed={p.liked}
+                >
+                  {p.liked ? <Check size={15} aria-hidden="true" /> : null}
+                  <span>{p.liked ? "Liked" : "Like"}</span>
+                  <span style={{ fontVariantNumeric: "tabular-nums" }}>{p.likes}</span>
+                </button>
+                <button
+                  type="button"
+                  className={iconBtn()}
+                  style={metaStyle}
+                  onClick={() => navigate("post-detail")}
+                >
+                  <span style={{ fontVariantNumeric: "tabular-nums" }}>{p.replies}</span>
+                  <span>{p.replies === 1 ? "reply" : "replies"}</span>
+                </button>
+                {p.mine && signedIn ? (
+                  <>
+                    <button
+                      type="button"
+                      className={iconBtn()}
+                      style={metaStyle}
+                      onClick={() => {
+                        setEditId(p.id);
+                        setEditText(p.content);
+                        setEditError("");
+                      }}
+                    >
+                      <Edit size={15} aria-hidden="true" /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      className={iconBtn()}
+                      style={metaStyle}
+                      onClick={() => {
+                        setConfirmId(p.id);
+                        setDeleteError("");
+                      }}
+                    >
+                      <Trash size={15} aria-hidden="true" /> Delete
+                    </button>
+                  </>
+                ) : null}
+              </div>
+            )}
+          </div>
+        </article>
+      </li>
     );
   }
 
@@ -585,7 +795,53 @@ export default function Screen() {
           />
         </div>
 
-        {state === "loading" ? (
+        {tab === "home" ? (
+          homeCards.length === 0 ? (
+            <div className="mt-8">
+              <Empty
+                title="Your home feed is quiet"
+                description="You are not following anyone who has posted yet, or they have not posted. Explore recent thoughts from across the service, or follow people from their profile to see their posts here."
+                action={
+                  <Button
+                    className="vt-focus min-h-11 px-5 text-sm"
+                    style={{
+                      backgroundColor: brand.accentColor,
+                      color: brand.backgroundColor,
+                      borderRadius: brand.radius,
+                      border: "1px solid transparent",
+                    }}
+                    onClick={() => setTab("explore")}
+                  >
+                    Browse explore
+                  </Button>
+                }
+              />
+            </div>
+          ) : (
+            <>
+              <ul role="list" className="mt-2" data-testid="home-feed-list">
+                {homeCards.map(renderCard)}
+              </ul>
+              {homeNextPage ? (
+                <div className="py-8 text-center" style={{ borderTop: "1px solid " + HAIR }}>
+                  <Button
+                    className="vt-focus min-h-11 px-6 text-sm"
+                    style={{
+                      backgroundColor: "transparent",
+                      color: brand.primaryColor,
+                      border: "1px solid " + HAIR,
+                      borderRadius: brand.radius,
+                    }}
+                    disabled={homeLoadingMore}
+                    onClick={() => void loadHomeFeed(homePage + 1)}
+                  >
+                    {homeLoadingMore ? "Loading…" : "Load more"}
+                  </Button>
+                </div>
+              ) : null}
+            </>
+          )
+        ) : state === "loading" ? (
           <div className="mt-2" aria-busy="true" aria-live="polite">
             <p className="py-6 text-sm" style={metaStyle}>
               Loading the latest posts.
@@ -641,250 +897,21 @@ export default function Screen() {
               Try loading again
             </Button>
           </div>
-        ) : state === "empty" || posts.length === 0 ? (
+        ) : state === "empty" || explorePosts.length === 0 ? (
           <div className="mt-8">
             <Empty
-              title="Your home feed is quiet"
-              description="You are not following anyone who has posted yet. Explore shows recent thoughts from across the service, and you can follow people from their profile."
-              action={
-                <Button
-                  className="vt-focus min-h-11 px-5 text-sm"
-                  style={{
-                    backgroundColor: brand.accentColor,
-                    color: brand.backgroundColor,
-                    borderRadius: brand.radius,
-                    border: "1px solid transparent",
-                  }}
-                  onClick={() => {
-                    setState("ready");
-                    setTab("explore");
-                  }}
-                >
-                  Browse explore
-                </Button>
-              }
+              title="Explore is quiet right now"
+              description="There is nothing to show here yet. Check back soon."
             />
           </div>
         ) : (
           <>
             <ul role="list" className="mt-2">
-              {posts.map((p) => (
-                <li
-                  key={p.id}
-                  className={"py-6 " + (p.isNew ? "vt-rise" : "")}
-                  style={{ borderTop: "1px solid " + HAIR }}
-                >
-                  <article className="flex gap-4">
-                    <Avatar name={p.display_name} className="shrink-0" />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                        <button
-                          type="button"
-                          className="vt-focus text-[15px] font-medium hover:underline underline-offset-4"
-                          style={{ color: brand.primaryColor }}
-                          onClick={() => navigate("profile")}
-                        >
-                          {p.display_name}
-                        </button>
-                        <span className="text-sm" style={metaStyle}>
-                          @{p.username}
-                        </span>
-                        {p.is_edited ? (
-                          <Badge
-                            className="text-[11px]"
-                            style={{
-                              backgroundColor: SURFACE,
-                              color: brand.neutralColor,
-                              border: "1px solid " + HAIR,
-                            }}
-                          >
-                            Edited
-                          </Badge>
-                        ) : null}
-                        <span
-                          className="ml-auto text-xs"
-                          style={{ ...metaStyle, fontVariantNumeric: "tabular-nums" }}
-                        >
-                          {p.age}
-                        </span>
-                      </div>
-
-                      {editId === p.id ? (
-                        <div className="mt-3">
-                          <Label
-                            htmlFor={"edit-" + p.id}
-                            className="block text-[11px] uppercase"
-                            style={{ ...label, color: brand.neutralColor }}
-                          >
-                            Edit your post
-                          </Label>
-                          <Textarea
-                            id={"edit-" + p.id}
-                            rows={3}
-                            value={editText}
-                            onChange={(e) => {
-                              setEditText(e.target.value);
-                              if (editError) setEditError("");
-                            }}
-                            className="vt-focus mt-2 w-full resize-none bg-transparent text-[15px] leading-relaxed"
-                            style={{
-                              color: brand.primaryColor,
-                              border: "1px solid " + HAIR,
-                              borderRadius: brand.radius,
-                              backgroundColor: "rgba(0,0,0,0.18)",
-                            }}
-                          />
-                          {editError ? (
-                            <p role="alert" className="mt-2 flex items-start gap-2 text-sm">
-                              <AlertCircle
-                                size={15}
-                                className="mt-0.5 shrink-0"
-                                aria-hidden="true"
-                              />
-                              {editError}
-                            </p>
-                          ) : null}
-                          <div className="mt-3 flex items-center gap-3">
-                            <span
-                              className="text-xs"
-                              style={{ ...metaStyle, fontVariantNumeric: "tabular-nums" }}
-                            >
-                              {editText.length} / 500
-                            </span>
-                            <Button
-                              className="vt-focus ml-auto min-h-11 px-5 text-sm"
-                              style={{
-                                backgroundColor: brand.accentColor,
-                                color: brand.backgroundColor,
-                                borderRadius: brand.radius,
-                                border: "1px solid transparent",
-                              }}
-                              onClick={() => saveEdit(p)}
-                            >
-                              Save changes
-                            </Button>
-                            <Button
-                              className="vt-focus min-h-11 px-4 text-sm"
-                              style={{
-                                backgroundColor: "transparent",
-                                color: brand.primaryColor,
-                                border: "1px solid " + HAIR,
-                                borderRadius: brand.radius,
-                              }}
-                              onClick={() => {
-                                setEditId(null);
-                                setEditError("");
-                              }}
-                            >
-                              Cancel
-                            </Button>
-                          </div>
-                        </div>
-                      ) : (
-                        <p className="mt-2 whitespace-pre-wrap text-[16px] leading-relaxed">
-                          {p.content}
-                        </p>
-                      )}
-
-                      {confirmId === p.id ? (
-                        <div
-                          className="vt-rise mt-4 rounded-[6px] px-4 py-3"
-                          style={{ backgroundColor: SURFACE, border: "1px solid " + HAIR }}
-                        >
-                          <p className="text-sm">
-                            Delete this post? It leaves your profile, the home feeds and explore.
-                            This cannot be undone.
-                          </p>
-                          <div className="mt-3 flex gap-3">
-                            <Button
-                              className="vt-focus min-h-11 px-4 text-sm"
-                              style={{
-                                backgroundColor: brand.primaryColor,
-                                color: brand.backgroundColor,
-                                borderRadius: brand.radius,
-                                border: "1px solid transparent",
-                              }}
-                              onClick={() => {
-                                setLists((l) => ({
-                                  ...l,
-                                  [tab]: l[tab].filter((x) => x.id !== p.id),
-                                }));
-                                setConfirmId(null);
-                                setNotice("Post deleted.");
-                              }}
-                            >
-                              Delete post
-                            </Button>
-                            <Button
-                              className="vt-focus min-h-11 px-4 text-sm"
-                              style={{
-                                backgroundColor: "transparent",
-                                color: brand.primaryColor,
-                                border: "1px solid " + HAIR,
-                                borderRadius: brand.radius,
-                              }}
-                              onClick={() => setConfirmId(null)}
-                            >
-                              Keep it
-                            </Button>
-                          </div>
-                        </div>
-                      ) : editId === p.id ? null : (
-                        <div className="-ml-3 mt-3 flex flex-wrap items-center gap-1">
-                          <button
-                            type="button"
-                            className={iconBtn()}
-                            style={{ color: p.liked ? brand.accentColor : brand.neutralColor }}
-                            onClick={() => toggleLike(p)}
-                            aria-pressed={p.liked}
-                          >
-                            {p.liked ? <Check size={15} aria-hidden="true" /> : null}
-                            <span>{p.liked ? "Liked" : "Like"}</span>
-                            <span style={{ fontVariantNumeric: "tabular-nums" }}>{p.likes}</span>
-                          </button>
-                          <button
-                            type="button"
-                            className={iconBtn()}
-                            style={metaStyle}
-                            onClick={() => navigate("post-detail")}
-                          >
-                            <span style={{ fontVariantNumeric: "tabular-nums" }}>{p.replies}</span>
-                            <span>{p.replies === 1 ? "reply" : "replies"}</span>
-                          </button>
-                          {p.mine && signedIn ? (
-                            <>
-                              <button
-                                type="button"
-                                className={iconBtn()}
-                                style={metaStyle}
-                                onClick={() => {
-                                  setEditId(p.id);
-                                  setEditText(p.content);
-                                  setEditError("");
-                                }}
-                              >
-                                <Edit size={15} aria-hidden="true" /> Edit
-                              </button>
-                              <button
-                                type="button"
-                                className={iconBtn()}
-                                style={metaStyle}
-                                onClick={() => setConfirmId(p.id)}
-                              >
-                                <Trash size={15} aria-hidden="true" /> Delete
-                              </button>
-                            </>
-                          ) : null}
-                        </div>
-                      )}
-                    </div>
-                  </article>
-                </li>
-              ))}
+              {explorePosts.map(renderCard)}
             </ul>
 
             <div className="py-8 text-center" style={{ borderTop: "1px solid " + HAIR }}>
-              {loadedOlder[tab] ? (
+              {loadedOlder.explore ? (
                 <p className="text-sm" style={metaStyle}>
                   That is everything from the past week.
                 </p>
@@ -898,11 +925,8 @@ export default function Screen() {
                     borderRadius: brand.radius,
                   }}
                   onClick={() => {
-                    setLists((l) => ({
-                      ...l,
-                      [tab]: l[tab].concat(tab === "home" ? HOME_OLDER : EXPLORE_OLDER),
-                    }));
-                    setLoadedOlder((o) => ({ ...o, [tab]: true }));
+                    setLists((l) => ({ ...l, explore: l.explore.concat(EXPLORE_OLDER) }));
+                    setLoadedOlder((o) => ({ ...o, explore: true }));
                   }}
                 >
                   Load older posts
@@ -918,10 +942,10 @@ export default function Screen() {
           </p>
           <div className="mt-2 flex flex-wrap gap-1">
             {[
-              { k: "ready", l: "Live feed", s: true },
-              { k: "loading", l: "Loading", s: true },
-              { k: "empty", l: "No follows yet", s: true },
-              { k: "error", l: "Timed out", s: true },
+              { k: "ready", l: "Explore: live feed", s: true },
+              { k: "loading", l: "Explore: loading", s: true },
+              { k: "empty", l: "Explore: empty", s: true },
+              { k: "error", l: "Explore: timed out", s: true },
               { k: "ready", l: "Visitor view", s: false },
             ].map((o) => (
               <button
@@ -932,7 +956,7 @@ export default function Screen() {
                 onClick={() => {
                   setState(o.k);
                   setSignedIn(o.s);
-                  if (!o.s) setTab("explore");
+                  setTab("explore");
                   setGate("");
                 }}
               >
