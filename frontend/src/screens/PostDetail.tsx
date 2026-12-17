@@ -145,6 +145,8 @@ export default function Screen() {
   const [posting, setPosting] = React.useState(false);
   const [status, setStatus] = React.useState("");
   const [confirmReply, setConfirmReply] = React.useState(null);
+  const [deletingReply, setDeletingReply] = React.useState(false);
+  const [replyDeleteError, setReplyDeleteError] = React.useState("");
 
   const [reportOpen, setReportOpen] = React.useState(false);
   const [reported, setReported] = React.useState(false);
@@ -297,6 +299,26 @@ export default function Screen() {
     }
     setRemoved(true);
     setConfirmPost(false);
+  }
+
+  // AC-040: the owner deletes their own reply and confirms, so it no longer appears
+  // under the post. AC-041 / NFR-006: delete is only ever offered here when the reply
+  // belongs to the signed-in viewer, so another member's reply never reaches this
+  // handler.
+  async function deleteReply(replyId) {
+    setDeletingReply(true);
+    setReplyDeleteError("");
+    const { error } = await api.DELETE("/replies/{reply_id}", {
+      params: { path: { reply_id: replyId } },
+    });
+    setDeletingReply(false);
+    if (error) {
+      setReplyDeleteError("Something went wrong deleting your reply. Try again.");
+      return;
+    }
+    setReplies(replies.filter((x) => x.id !== replyId));
+    setConfirmReply(null);
+    setStatus("Reply deleted.");
   }
 
   const headerBar = (
@@ -926,28 +948,38 @@ export default function Screen() {
                               </span>
                               <Button
                                 size="sm"
+                                disabled={deletingReply}
                                 style={{
                                   border: "1px solid " + brand.accentColor,
                                   backgroundColor: "transparent",
                                   color: brand.primaryColor,
                                   borderRadius: brand.radius,
                                 }}
-                                onClick={() => {
-                                  setReplies(replies.filter((x) => x.id !== r.id));
-                                  setConfirmReply(null);
-                                  setStatus("Reply deleted.");
-                                }}
+                                onClick={() => void deleteReply(r.id)}
                               >
-                                Yes, delete
+                                {deletingReply ? "Deleting…" : "Yes, delete"}
                               </Button>
                               <Button
                                 size="sm"
                                 variant="ghost"
                                 style={quiet}
-                                onClick={() => setConfirmReply(null)}
+                                onClick={() => {
+                                  setConfirmReply(null);
+                                  setReplyDeleteError("");
+                                }}
                               >
                                 Keep it
                               </Button>
+                              {replyDeleteError ? (
+                                <p
+                                  role="alert"
+                                  className="w-full flex items-center gap-2 text-sm"
+                                  style={{ color: brand.primaryColor }}
+                                >
+                                  <AlertCircle size={14} aria-hidden="true" />
+                                  {replyDeleteError}
+                                </p>
+                              ) : null}
                             </div>
                           ) : (
                             <Button
@@ -955,7 +987,10 @@ export default function Screen() {
                               variant="ghost"
                               className="mt-2 -ml-2"
                               style={quiet}
-                              onClick={() => setConfirmReply(r.id)}
+                              onClick={() => {
+                                setConfirmReply(r.id);
+                                setReplyDeleteError("");
+                              }}
                             >
                               <Trash size={14} aria-hidden="true" /> Delete reply
                             </Button>

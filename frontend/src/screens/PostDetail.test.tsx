@@ -272,3 +272,63 @@ describe("PostDetail report post", () => {
     );
   });
 });
+
+describe("PostDetail delete reply", () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("[AC-040] deletes the signed-in member's own reply after confirming, and it no longer appears", async () => {
+    vi.mocked(api.DELETE).mockResolvedValueOnce(apiOk(undefined, 204));
+
+    renderScreen();
+    expect(
+      screen.getByText(
+        "Slower is the whole trick. I wrote three sentences this morning and they took as long as a chapter used to.",
+      ),
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: /Delete reply/ }));
+    expect(
+      screen.getByRole("alertdialog", { name: "Confirm deleting your reply" }),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Yes, delete" }));
+
+    expect(api.DELETE).toHaveBeenCalledWith("/replies/{reply_id}", {
+      params: { path: { reply_id: "r_9131" } },
+    });
+    expect(await screen.findByText("Reply deleted.")).toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        "Slower is the whole trick. I wrote three sentences this morning and they took as long as a chapter used to.",
+      ),
+    ).not.toBeInTheDocument();
+  });
+
+  it("[AC-040] shows an error and keeps the reply when the delete request fails", async () => {
+    vi.mocked(api.DELETE).mockResolvedValueOnce(apiError({}, 500));
+
+    renderScreen();
+    await userEvent.click(screen.getByRole("button", { name: /Delete reply/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Yes, delete" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Something went wrong deleting your reply. Try again.",
+    );
+    expect(
+      screen.getByText(
+        "Slower is the whole trick. I wrote three sentences this morning and they took as long as a chapter used to.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("[AC-041] offers no delete control on another member's reply", async () => {
+    renderScreen();
+    expect(
+      screen.getByText(
+        "The second one is always better. You just spent the first one finding out what you meant.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /Delete reply/ })).toHaveLength(1);
+  });
+});

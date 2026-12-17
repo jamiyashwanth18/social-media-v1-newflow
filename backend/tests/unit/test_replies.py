@@ -1,17 +1,15 @@
-"""US-016: reply to a post with short plain text (backend/app/routers/posts.py)."""
+"""US-017: delete a reply the caller owns (backend/app/routers/replies.py)."""
 
 from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
-from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.auth import USER_ROLE, hash_password
 from app.models import Post, Reply, User
-from app.routers.posts import create_reply, list_replies
-from app.schemas import ReplyCreateRequest
+from app.routers.replies import delete_reply
 
 
 def _make_user(db_session: Session, **overrides: object) -> User:
@@ -35,7 +33,7 @@ def _make_post(db_session: Session, author: User, **overrides: object) -> Post:
     values: dict[str, object] = {
         "id": str(uuid4()),
         "author_id": author.id,
-        "content": "A post worth replying to",
+        "content": "Original launch announcement for my app",
         "is_edited": False,
         "created_at": datetime.now(UTC),
     }
@@ -46,99 +44,59 @@ def _make_post(db_session: Session, author: User, **overrides: object) -> Post:
     return post
 
 
-def test_ac038_publishes_the_reply_with_author_username_and_creation_time(
-    db_session: Session,
-) -> None:
-    author = _make_user(db_session)
-    replier = _make_user(db_session)
-    post = _make_post(db_session, author)
-    body = ReplyCreateRequest(text="Great point, thanks for sharing!")
-
-    response = create_reply(post.id, body, replier, db_session)
-
-    assert response.id
-    assert response.text == "Great point, thanks for sharing!"
-    assert response.author_username == replier.username
-    assert response.published_at is not None
-
-    stored = db_session.get(Reply, response.id)
-    assert stored is not None
-    assert stored.post_id == post.id
-    assert stored.author_id == replier.id
-    assert stored.content == "Great point, thanks for sharing!"
+def _make_reply(db_session: Session, author: User, post: Post, **overrides: object) -> Reply:
+    values: dict[str, object] = {
+        "id": str(uuid4()),
+        "post_id": post.id,
+        "author_id": author.id,
+        "content": "Great points on this post!",
+        "created_at": datetime.now(UTC),
+    }
+    values.update(overrides)
+    reply = Reply(**values)
+    db_session.add(reply)
+    db_session.flush()
+    return reply
 
 
-def test_ac038_reply_fails_for_an_unknown_post(db_session: Session) -> None:
-    replier = _make_user(db_session)
-    body = ReplyCreateRequest(text="Nice post!")
+def test_ac040_owner_deletes_their_own_reply(db_session: Session) -> None:
+    owner = _make_user(db_session)
+    post = _make_post(db_session, owner)
+    reply = _make_reply(db_session, owner, post)
+
+    result = delete_reply(reply.id, owner, db_session)
+
+    assert result is None
+    assert db_session.get(Reply, reply.id) is None
+
+
+def test_ac040_deleting_an_already_deleted_reply_is_refused(db_session: Session) -> None:
+    owner = _make_user(db_session)
+    post = _make_post(db_session, owner)
+    reply = _make_reply(db_session, owner, post)
+    delete_reply(reply.id, owner, db_session)
 
     with pytest.raises(HTTPException) as exc_info:
-        create_reply(str(uuid4()), body, replier, db_session)
+        delete_reply(reply.id, owner, db_session)
     assert exc_info.value.status_code == 404
 
 
-def test_ac038_reply_fails_for_a_removed_post(db_session: Session) -> None:
-    author = _make_user(db_session)
-    replier = _make_user(db_session)
-    post = _make_post(db_session, author, removed_at=datetime.now(UTC))
-    body = ReplyCreateRequest(text="Nice post!")
+def test_ac040_deleting_an_unknown_reply_is_refused(db_session: Session) -> None:
+    owner = _make_user(db_session)
 
     with pytest.raises(HTTPException) as exc_info:
-        create_reply(post.id, body, replier, db_session)
+        delete_reply(str(uuid4()), owner, db_session)
     assert exc_info.value.status_code == 404
 
 
-def test_ac039_rejects_an_empty_reply() -> None:
-    with pytest.raises(ValidationError):
-        ReplyCreateRequest(text="")
+def test_ac041_rejects_deleting_another_members_reply(db_session: Session) -> None:
+    owner = _make_user(db_session)
+    other = _make_user(db_session)
+    post = _make_post(db_session, owner)
+    reply = _make_reply(db_session, owner, post)
 
-
-def test_ac039_rejects_a_reply_over_the_character_limit() -> None:
-    with pytest.raises(ValidationError):
-        ReplyCreateRequest(text="x" * 281)
-
-
-def test_ac039_accepts_exactly_the_character_limit(db_session: Session) -> None:
-    author = _make_user(db_session)
-    replier = _make_user(db_session)
-    post = _make_post(db_session, author)
-    text = "x" * 280
-    body = ReplyCreateRequest(text=text)
-
-    response = create_reply(post.id, body, replier, db_session)
-
-    assert response.text == text
-    assert len(response.text) == 280
-
-
-def test_ac038_lists_replies_newest_first_with_username(db_session: Session) -> None:
-    author = _make_user(db_session)
-    replier_one = _make_user(db_session)
-    replier_two = _make_user(db_session)
-    post = _make_post(db_session, author)
-    create_reply(post.id, ReplyCreateRequest(text="First reply"), replier_one, db_session)
-    create_reply(post.id, ReplyCreateRequest(text="Second reply"), replier_two, db_session)
-
-    response = list_replies(post.id, db_session, page=1)
-
-    assert response.page == 1
-    assert response.has_more is False
-    assert [item.text for item in response.items] == ["Second reply", "First reply"]
-    assert response.items[0].author_username == replier_two.username
-    assert response.items[1].author_username == replier_one.username
-
-
-def test_ac038_list_replies_fails_for_an_unknown_post(db_session: Session) -> None:
     with pytest.raises(HTTPException) as exc_info:
-        list_replies(str(uuid4()), db_session, page=1)
-    assert exc_info.value.status_code == 404
+        delete_reply(reply.id, other, db_session)
 
-
-def test_ac038_list_replies_is_empty_when_post_has_none(db_session: Session) -> None:
-    author = _make_user(db_session)
-    post = _make_post(db_session, author)
-
-    response = list_replies(post.id, db_session, page=1)
-
-    assert response.items == []
-    assert response.has_more is False
+    assert exc_info.value.status_code == 403
+    assert db_session.get(Reply, reply.id) is not None

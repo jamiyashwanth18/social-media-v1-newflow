@@ -941,6 +941,56 @@
         }
       }
     },
+    "/replies/{reply_id}": {
+      "delete": {
+        "tags": [
+          "Replies"
+        ],
+        "summary": "Delete Reply",
+        "description": "AC-040: the owner deletes their own reply, removing it from the post's reply\nlist. AC-041 / NFR-006: a signed-in member who does not own the reply is refused.",
+        "operationId": "delete_reply_replies__reply_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "reply_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Reply Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "403": {
+            "description": "You can only delete your own replies."
+          },
+          "404": {
+            "description": "No reply exists with this id."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/feed/home": {
       "get": {
         "tags": [
