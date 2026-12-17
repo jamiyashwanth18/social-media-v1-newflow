@@ -175,6 +175,36 @@ class ProfilePostsResponse(ApiModel):
     has_more: bool
 
 
+class ReplyCreateRequest(ApiModel):
+    """Body of `POST /posts/{id}/replies` (AC-038). `text` is required and capped at the
+    ~280-character reply limit; an empty value fails validation rather than being stored
+    as an empty reply (AC-039)."""
+
+    text: Annotated[str, Field(min_length=1, max_length=280)]
+
+
+class ReplyResponse(ApiModel):
+    """201 body of `POST /posts/{id}/replies` (AC-038), and one entry in the 200 body of
+    `GET /posts/{id}/replies` (AC-038, US-010): a reply with its text, its author's
+    username and the time it was created.
+    """
+
+    id: str
+    text: str
+    author_username: str
+    published_at: datetime
+
+
+class RepliesResponse(ApiModel):
+    """200 body of `GET /posts/{id}/replies` (US-010, US-016): a post's replies, newest
+    first, one page at a time.
+    """
+
+    items: list[ReplyResponse]
+    page: int
+    has_more: bool
+
+
 class AccountDeleteRequest(ApiModel):
     """Body of `DELETE /account` (AC-008, AC-010): the caller must explicitly confirm
     the deletion. `confirm=false` (or omitted) leaves the account and data unchanged
@@ -192,6 +222,47 @@ class HomeFeedResponse(ApiModel):
 
     items: list[PostSummary]
     next_page: int | None
+
+
+class ExploreFeedResponse(ApiModel):
+    """200 body of `GET /feed/explore` (AC-032, AC-033, AC-034): recent public posts
+    from across the service, newest first, 20 per page. Open to signed-in members and
+    signed-out visitors alike (AC-033). `next_page` is the page number to request next,
+    or `null` when this is the last page.
+    """
+
+    items: list[PostSummary]
+    next_page: int | None
+
+
+class LikeResponse(ApiModel):
+    """Body of `POST /posts/{id}/like` (201 the first time, 200 when the caller had
+    already liked it, AC-037) and of `DELETE /posts/{id}/like` (200, AC-036): the
+    post's like count and whether the caller likes it after this call.
+    """
+
+    like_count: int
+    liked_by_viewer: bool
+
+
+class ReportCreateRequest(ApiModel):
+    """Body of `POST /posts/{id}/report` (AC-045): an optional reason the reporter gives
+    for flagging the post. Omitted entirely, the report is still recorded (TC-096).
+    """
+
+    reason: str | None = None
+
+
+class ReportResponse(ApiModel):
+    """201 body of `POST /posts/{id}/report` (AC-045): confirms the report was recorded.
+    Reporting the same post again does not create a second entry in the moderation
+    queue (AC-046); the same report is returned instead of a duplicate.
+    """
+
+    id: str
+    post_id: str
+    reason: str | None
+    created_at: datetime
 
 
 class FollowResponse(ApiModel):

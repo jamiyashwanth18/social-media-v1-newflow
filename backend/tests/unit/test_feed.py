@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import USER_ROLE, hash_password
 from app.models import Follow, Post, User
-from app.routers.feed import get_home_feed
+from app.routers.feed import get_explore_feed, get_home_feed
 
 
 def _make_user(db_session: Session, **overrides: object) -> User:
@@ -132,5 +132,63 @@ def test_feed_excludes_removed_posts(db_session: Session) -> None:
     db_session.flush()
 
     response = get_home_feed(viewer, db_session, page=1)
+
+    assert [item.id for item in response.items] == [kept.id]
+
+
+def test_ac032_shows_recent_posts_newest_first_regardless_of_follow(db_session: Session) -> None:
+    author_a = _make_user(db_session)
+    author_b = _make_user(db_session)
+    now = datetime.now(UTC)
+    post_a = _make_post(db_session, author_a, "Morning update from A", now - timedelta(minutes=5))
+    post_b = _make_post(db_session, author_b, "Afternoon update from B", now)
+
+    response = get_explore_feed(db_session, page=1)
+
+    assert [item.id for item in response.items] == [post_b.id, post_a.id]
+
+
+def test_ac033_works_for_a_signed_out_caller(db_session: Session) -> None:
+    author = _make_user(db_session)
+    _make_post(db_session, author, "Public post.", datetime.now(UTC))
+
+    response = get_explore_feed(db_session, page=1)
+
+    assert len(response.items) == 1
+
+
+def test_ac034_first_page_shows_20_posts_with_a_next_page(db_session: Session) -> None:
+    author = _make_user(db_session)
+    now = datetime.now(UTC)
+    for i in range(25):
+        _make_post(db_session, author, f"post {i}", now - timedelta(minutes=i))
+
+    response = get_explore_feed(db_session, page=1)
+
+    assert len(response.items) == 20
+    assert response.next_page == 2
+
+
+def test_ac034_second_page_shows_remaining_posts(db_session: Session) -> None:
+    author = _make_user(db_session)
+    now = datetime.now(UTC)
+    for i in range(25):
+        _make_post(db_session, author, f"post {i}", now - timedelta(minutes=i))
+
+    response = get_explore_feed(db_session, page=2)
+
+    assert len(response.items) == 5
+    assert response.next_page is None
+
+
+def test_explore_excludes_removed_posts(db_session: Session) -> None:
+    author = _make_user(db_session)
+    now = datetime.now(UTC)
+    kept = _make_post(db_session, author, "Still here.", now)
+    removed = _make_post(db_session, author, "Taken down.", now - timedelta(minutes=1))
+    removed.removed_at = now
+    db_session.flush()
+
+    response = get_explore_feed(db_session, page=1)
 
     assert [item.id for item in response.items] == [kept.id]

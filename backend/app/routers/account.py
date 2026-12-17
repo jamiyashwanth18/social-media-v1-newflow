@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.auth import BEARER_SCHEME, current_user
 from app.database import get_db
 from app.errors import BIO_TOO_LONG, DELETION_NOT_CONFIRMED, NOT_SIGNED_IN
-from app.models import Follow, Post, User, UserSession
+from app.models import Follow, Post, Reply, User, UserSession
 from app.schemas import AccountDeleteRequest, ProfileResponse, ProfileUpdateRequest
 
 router = APIRouter(prefix="/account", tags=["Account"])
@@ -75,6 +75,7 @@ def delete_account(
     if not body.confirm:
         raise DELETION_NOT_CONFIRMED
 
+    db.execute(delete(Reply).where(Reply.author_id == user.id))
     db.execute(delete(Post).where(Post.author_id == user.id))
     db.execute(
         delete(Follow).where((Follow.follower_id == user.id) | (Follow.followed_id == user.id))

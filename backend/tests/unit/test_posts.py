@@ -10,8 +10,15 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.auth import USER_ROLE, hash_password
-from app.models import Post, User
-from app.routers.posts import create_post, delete_post, get_post, update_post
+from app.models import Like, Post, User
+from app.routers.posts import (
+    create_post,
+    delete_post,
+    get_post,
+    like_post,
+    unlike_post,
+    update_post,
+)
 from app.schemas import PostCreateRequest, PostUpdateRequest
 
 
@@ -181,3 +188,99 @@ def test_ac020_edit_fails_for_an_unknown_post_id(db_session: Session) -> None:
 def test_ac020_rejects_text_over_the_character_limit() -> None:
     with pytest.raises(ValidationError):
         PostUpdateRequest(text="x" * 501)
+
+
+def test_ac035_likes_an_unliked_post_and_marks_it_liked(db_session: Session) -> None:
+    from fastapi import Response
+
+    owner = _make_user(db_session)
+    liker = _make_user(db_session)
+    post = _make_post(db_session, owner)
+    response = Response()
+
+    result = like_post(post.id, liker, db_session, response)
+
+    assert result.like_count == 1
+    assert result.liked_by_viewer is True
+    stored = db_session.query(Like).filter_by(post_id=post.id, user_id=liker.id).one_or_none()
+    assert stored is not None
+
+
+def test_ac035_liking_an_unknown_post_is_refused(db_session: Session) -> None:
+    from fastapi import Response
+
+    liker = _make_user(db_session)
+
+    with pytest.raises(HTTPException) as exc_info:
+        like_post(str(uuid4()), liker, db_session, Response())
+    assert exc_info.value.status_code == 404
+
+
+def test_ac037_liking_the_same_post_twice_counts_once(db_session: Session) -> None:
+    from fastapi import Response
+
+    owner = _make_user(db_session)
+    liker = _make_user(db_session)
+    post = _make_post(db_session, owner)
+
+    first = like_post(post.id, liker, db_session, Response())
+    second_response = Response()
+    second = like_post(post.id, liker, db_session, second_response)
+
+    assert first.like_count == 1
+    assert second.like_count == 1
+    assert second_response.status_code == 200
+    count = db_session.query(Like).filter_by(post_id=post.id, user_id=liker.id).count()
+    assert count == 1
+
+
+def test_ac036_unlikes_a_liked_post_and_unmarks_it(db_session: Session) -> None:
+    from fastapi import Response
+
+    owner = _make_user(db_session)
+    liker = _make_user(db_session)
+    post = _make_post(db_session, owner)
+    like_post(post.id, liker, db_session, Response())
+
+    result = unlike_post(post.id, liker, db_session)
+
+    assert result.like_count == 0
+    assert result.liked_by_viewer is False
+    stored = db_session.query(Like).filter_by(post_id=post.id, user_id=liker.id).one_or_none()
+    assert stored is None
+
+
+def test_ac036_unliking_a_post_never_liked_leaves_count_unchanged(db_session: Session) -> None:
+    owner = _make_user(db_session)
+    liker = _make_user(db_session)
+    post = _make_post(db_session, owner)
+
+    result = unlike_post(post.id, liker, db_session)
+
+    assert result.like_count == 0
+    assert result.liked_by_viewer is False
+
+
+def test_ac036_unliking_an_unknown_post_is_refused(db_session: Session) -> None:
+    liker = _make_user(db_session)
+
+    with pytest.raises(HTTPException) as exc_info:
+        unlike_post(str(uuid4()), liker, db_session)
+    assert exc_info.value.status_code == 404
+
+
+def test_ac035_get_post_shows_like_count_and_liked_by_viewer(db_session: Session) -> None:
+    from fastapi import Response
+
+    owner = _make_user(db_session)
+    liker = _make_user(db_session)
+    post = _make_post(db_session, owner)
+    like_post(post.id, liker, db_session, Response())
+
+    liked_view = get_post(post.id, db_session, liker)
+    anon_view = get_post(post.id, db_session, None)
+
+    assert liked_view.like_count == 1
+    assert liked_view.liked_by_viewer is True
+    assert anon_view.like_count == 1
+    assert anon_view.liked_by_viewer is False

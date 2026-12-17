@@ -61,6 +61,20 @@ class Post(Base):
     removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class Reply(Base):
+    """US-016: a plain-text reply to a post (AC-038). `content` is the reply's text,
+    `created_at` is the time it was posted.
+    """
+
+    __tablename__ = "replies"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
+    post_id: Mapped[str] = mapped_column(String(36), ForeignKey("posts.id"), nullable=False)
+    author_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    content: Mapped[str] = mapped_column(String(280), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class Follow(Base):
     """US-011: one row per "follower follows followed" relationship (AC-026). A unique
     constraint on the pair keeps a repeated follow attempt from creating a duplicate
@@ -73,4 +87,35 @@ class Follow(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
     follower_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
     followed_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class Report(Base):
+    """US-019: one row per "reporter reports post" (AC-045). A unique constraint on the
+    pair keeps a repeated report from the same member creating a duplicate entry in the
+    moderation queue (AC-046).
+    """
+
+    __tablename__ = "reports"
+    __table_args__ = (UniqueConstraint("reporter_id", "post_id", name="uq_reports_pair"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
+    post_id: Mapped[str] = mapped_column(String(36), ForeignKey("posts.id"), nullable=False)
+    reporter_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class Like(Base):
+    """US-015: one row per "user likes post" relationship (AC-035, AC-037). A unique
+    constraint on the pair keeps a repeated like from this same user from creating a
+    second row, so liking the same post twice only counts once.
+    """
+
+    __tablename__ = "likes"
+    __table_args__ = (UniqueConstraint("post_id", "user_id", name="uq_likes_pair"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
+    post_id: Mapped[str] = mapped_column(String(36), ForeignKey("posts.id"), nullable=False)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

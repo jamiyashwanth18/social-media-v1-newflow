@@ -77,3 +77,17 @@ DELETION_NOT_CONFIRMED = HTTPException(
     status.HTTP_400_BAD_REQUEST,
     "Confirm the deletion before it can proceed.",
 )
+
+# AC-040: DELETE /replies/{id} for a reply id no reply has (never existed, or already
+# deleted).
+REPLY_NOT_FOUND = HTTPException(
+    status.HTTP_404_NOT_FOUND,
+    "No reply exists with this id.",
+)
+
+# AC-041 / NFR-006: DELETE /replies/{id} where the caller is signed in but does not
+# own the reply.
+NOT_REPLY_OWNER = HTTPException(
+    status.HTTP_403_FORBIDDEN,
+    "You can only delete your own replies.",
+)

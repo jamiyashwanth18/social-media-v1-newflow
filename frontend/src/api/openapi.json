@@ -494,8 +494,13 @@
           "Posts"
         ],
         "summary": "Get Post",
-        "description": "US-010: a public post, with its like count and whether the caller liked it. Public:\nno sign-in required. AC-022: a deleted post is reported as not found. Likes are\nnot part of this sprint's work, so `like_count` and `liked_by_viewer` stay at their\ndefault values; `is_edited` reflects AC-020.",
+        "description": "US-010: a public post, with its like count and whether the caller liked it. Public:\nno sign-in required. AC-022: a deleted post is reported as not found. AC-035/AC-036:\n`like_count` is the number of members who currently like the post, and\n`liked_by_viewer` is `true` only when the signed-in caller is one of them (always\n`false` for a signed-out caller). `is_edited` reflects AC-020.",
         "operationId": "get_post_posts__post_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "post_id",
@@ -647,6 +652,345 @@
         }
       }
     },
+    "/posts/{post_id}/like": {
+      "post": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Like Post",
+        "description": "AC-035: like a post, increasing its like count and marking it as liked by the\ncaller. AC-037: idempotent per user; liking the same post twice only counts once,\nreturning 200 (rather than 201) the second time, since nothing new was created.",
+        "operationId": "like_post_posts__post_id__like_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LikeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "404": {
+            "description": "No post exists with this id."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Unlike Post",
+        "description": "AC-036: remove the caller's own like, decreasing the like count and no longer\nmarking the post as liked by them. Removing a like never given leaves the count\nunchanged.",
+        "operationId": "unlike_post_posts__post_id__like_delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LikeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "404": {
+            "description": "No post exists with this id."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/posts/{post_id}/replies": {
+      "post": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Create Reply",
+        "description": "AC-038: reply to a post with plain text within the character limit, and return\nthe reply with the replier's username and its creation time. AC-039: an empty or\nover-limit reply is rejected (422) by `ReplyCreateRequest` itself, before this body\nruns.",
+        "operationId": "create_reply_posts__post_id__replies_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplyCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplyResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "404": {
+            "description": "No post exists with this id."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "List Replies",
+        "description": "US-016, US-010: a post's replies, newest first, one page at a time. Public: no\nsign-in required.",
+        "operationId": "list_replies_posts__post_id__replies_get",
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepliesResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No post exists with this id."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/posts/{post_id}/report": {
+      "post": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Report Post",
+        "description": "AC-045: record a report of the post, with an optional reason, adding it to the\nmoderation queue. AC-046: reporting the same post again does not duplicate it in the\nqueue; the existing report is returned instead.",
+        "operationId": "report_post_posts__post_id__report_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "404": {
+            "description": "No post exists with this id."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/replies/{reply_id}": {
+      "delete": {
+        "tags": [
+          "Replies"
+        ],
+        "summary": "Delete Reply",
+        "description": "AC-040: the owner deletes their own reply, removing it from the post's reply\nlist. AC-041 / NFR-006: a signed-in member who does not own the reply is refused.",
+        "operationId": "delete_reply_replies__reply_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "reply_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Reply Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "403": {
+            "description": "You can only delete your own replies."
+          },
+          "404": {
+            "description": "No reply exists with this id."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/feed/home": {
       "get": {
         "tags": [
@@ -686,6 +1030,51 @@
           },
           "401": {
             "description": "Sign in first."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/feed/explore": {
+      "get": {
+        "tags": [
+          "Feed"
+        ],
+        "summary": "Get Explore Feed",
+        "description": "AC-032: recent public posts from across the service, newest first, regardless\nof who the caller follows. AC-033: open to a signed-out visitor, no session\nrequired. AC-034: 20 posts per page, with `next_page` pointing at the next page.",
+        "operationId": "get_explore_feed_feed_explore_get",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExploreFeedResponse"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -774,6 +1163,35 @@
         "title": "CurrentUser",
         "description": "The signed-in member: what GET /auth/me returns, and the `user` of a login\nresponse. Never carries the password or its hash."
       },
+      "ExploreFeedResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PostSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "nextPage": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextpage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "nextPage"
+        ],
+        "title": "ExploreFeedResponse",
+        "description": "200 body of `GET /feed/explore` (AC-032, AC-033, AC-034): recent public posts\nfrom across the service, newest first, 20 per page. Open to signed-in members and\nsigned-out visitors alike (AC-033). `next_page` is the page number to request next,\nor `null` when this is the last page."
+      },
       "FollowResponse": {
         "properties": {
           "followedUserId": {
@@ -829,6 +1247,25 @@
         ],
         "title": "HomeFeedResponse",
         "description": "200 body of `GET /feed/home` (AC-029, AC-030, AC-031): the signed-in caller's\nfollow-based feed, newest first, 20 posts per page. `items` is empty when the\ncaller follows nobody or those they follow have not posted (AC-030). `next_page`\nis the page number to request next, or `null` when this is the last page."
+      },
+      "LikeResponse": {
+        "properties": {
+          "likeCount": {
+            "type": "integer",
+            "title": "Likecount"
+          },
+          "likedByViewer": {
+            "type": "boolean",
+            "title": "Likedbyviewer"
+          }
+        },
+        "type": "object",
+        "required": [
+          "likeCount",
+          "likedByViewer"
+        ],
+        "title": "LikeResponse",
+        "description": "Body of `POST /posts/{id}/like` (201 the first time, 200 when the caller had\nalready liked it, AC-037) and of `DELETE /posts/{id}/like` (200, AC-036): the\npost's like count and whether the caller likes it after this call."
       },
       "LoginRequest": {
         "properties": {
@@ -1180,6 +1617,134 @@
         ],
         "title": "RegisterResponse",
         "description": "201 body of `/auth/register`: the new member and the session token that signs\nthem in (AC-001). No password, in any form, is ever in here."
+      },
+      "RepliesResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReplyResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "hasMore": {
+            "type": "boolean",
+            "title": "Hasmore"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "hasMore"
+        ],
+        "title": "RepliesResponse",
+        "description": "200 body of `GET /posts/{id}/replies` (US-010, US-016): a post's replies, newest\nfirst, one page at a time."
+      },
+      "ReplyCreateRequest": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 280,
+            "minLength": 1,
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "ReplyCreateRequest",
+        "description": "Body of `POST /posts/{id}/replies` (AC-038). `text` is required and capped at the\n~280-character reply limit; an empty value fails validation rather than being stored\nas an empty reply (AC-039)."
+      },
+      "ReplyResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "authorUsername": {
+            "type": "string",
+            "title": "Authorusername"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Publishedat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "text",
+          "authorUsername",
+          "publishedAt"
+        ],
+        "title": "ReplyResponse",
+        "description": "201 body of `POST /posts/{id}/replies` (AC-038), and one entry in the 200 body of\n`GET /posts/{id}/replies` (AC-038, US-010): a reply with its text, its author's\nusername and the time it was created."
+      },
+      "ReportCreateRequest": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "title": "ReportCreateRequest",
+        "description": "Body of `POST /posts/{id}/report` (AC-045): an optional reason the reporter gives\nfor flagging the post. Omitted entirely, the report is still recorded (TC-096)."
+      },
+      "ReportResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "postId": {
+            "type": "string",
+            "title": "Postid"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "postId",
+          "reason",
+          "createdAt"
+        ],
+        "title": "ReportResponse",
+        "description": "201 body of `POST /posts/{id}/report` (AC-045): confirms the report was recorded.\nReporting the same post again does not create a second entry in the moderation\nqueue (AC-046); the same report is returned instead of a duplicate."
       },
       "ValidationError": {
         "properties": {

@@ -13,6 +13,13 @@ const { Button, Textarea, Label, Select, Badge, Avatar, Empty } = UI;
 
 const { Clock, Trash, Edit, ArrowLeft, AlertCircle, CheckCircle } = Icons;
 
+// AC-038: a reply, once posted, shows the time it was created.
+function formatPublishedAt(iso) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
 // Post detail: read a thought, like it, reply, delete your own reply, report it,
 // and edit or delete the post when you wrote it.
 const POST = {
@@ -87,14 +94,17 @@ const ACCOUNTS = {
 };
 
 const REPORT_REASONS = [
-  { value: "spam", label: "Spam or a scam" },
-  { value: "harassment", label: "Harassment of a member" },
-  { value: "hate", label: "Hate speech" },
-  { value: "sexual", label: "Sexual content" },
-  { value: "other", label: "Something else" },
+  "Spam or a scam",
+  "Harassment of a member",
+  "Hate speech",
+  "Sexual content",
+  "Something else",
 ];
 
 const LIMIT = 500;
+// AC-038, AC-039: replies share the ~280-character limit the backend enforces
+// (`ReplyCreateRequest`, app/schemas.py), separate from the post's 500-character limit.
+const REPLY_LIMIT = 280;
 const HAIR = "rgba(255,255,255,0.10)";
 const SURFACE = {
   backgroundColor: "rgba(255,255,255,0.035)",
@@ -126,21 +136,45 @@ export default function Screen() {
 
   const [liked, setLiked] = React.useState(false);
   const [likes, setLikes] = React.useState(POST.likes);
+  // AC-037: blocks a second like/unlike request while the first is still in flight.
+  const [liking, setLiking] = React.useState(false);
 
   const [replies, setReplies] = React.useState(INITIAL_REPLIES);
   const [draft, setDraft] = React.useState("");
   const [replyError, setReplyError] = React.useState("");
+  const [posting, setPosting] = React.useState(false);
   const [status, setStatus] = React.useState("");
   const [confirmReply, setConfirmReply] = React.useState(null);
+  const [deletingReply, setDeletingReply] = React.useState(false);
+  const [replyDeleteError, setReplyDeleteError] = React.useState("");
 
   const [reportOpen, setReportOpen] = React.useState(false);
   const [reported, setReported] = React.useState(false);
+  const [reportError, setReportError] = React.useState("");
   const [gate, setGate] = React.useState("");
+
+  // AC-045: record the report, with its optional reason, and confirm it was submitted.
+  // AC-046: a report already on file for this post is not duplicated in the queue; the
+  // server returns the same report, and `reported` keeps this member from resending it.
+  async function submitReport(values) {
+    const reason = [values.reason, values.detail].filter(Boolean).join(": ") || null;
+    const { data, error } = await api.POST("/posts/{post_id}/report", {
+      params: { path: { post_id: POST.id } },
+      body: { reason },
+    });
+    if (error || !data) {
+      setReportError("Something went wrong sending your report. Try again.");
+      return;
+    }
+    setReportError("");
+    setReported(true);
+    setStatus("Report sent to the moderation queue.");
+  }
 
   const boxRef = React.useRef(null);
   const me = ACCOUNTS[viewer];
   const isAuthor = viewer === "author";
-  const left = LIMIT - draft.length;
+  const left = REPLY_LIMIT - draft.length;
 
   const quiet = { color: brand.neutralColor };
   const label = "text-[11px] uppercase tracking-[0.14em]";
@@ -149,35 +183,67 @@ export default function Screen() {
     setGate("Reading is open to everyone. To " + what + " you need a Thoughts account.");
   }
 
-  function toggleLike() {
+  // AC-035: liking marks the post as liked and increases its count by one.
+  // AC-036: removing a like unmarks it and decreases its count by one.
+  // AC-037: `liking` blocks a second request while the first is still in flight,
+  // so liking the same post twice only counts once.
+  async function toggleLike() {
     if (!me) return needAccount("like this post");
-    setLikes(liked ? likes - 1 : likes + 1);
-    setLiked(!liked);
+    if (liking) return;
+    setLiking(true);
+    const call = liked
+      ? api.DELETE("/posts/{post_id}/like", { params: { path: { post_id: POST.id } } })
+      : api.POST("/posts/{post_id}/like", { params: { path: { post_id: POST.id } } });
+    const { data, error } = await call;
+    setLiking(false);
+    if (error || !data) return;
+    setLiked(data.likedByViewer);
+    setLikes(data.likeCount);
   }
 
-  function submitReply(e) {
+  // AC-038: submit a plain-text reply within the limit and show it under the post with
+  // the replier's username and the time it was created. AC-039: an empty reply or one
+  // over the character limit is rejected, with a message telling the member what to
+  // correct, before anything is sent.
+  async function submitReply(e) {
     e.preventDefault();
     if (!me) return needAccount("reply");
     if (!draft.trim()) {
       setReplyError("Write something first. A reply cannot be empty.");
       return;
     }
-    if (draft.length > LIMIT) {
+    if (draft.length > REPLY_LIMIT) {
       setReplyError(
         "Your reply is " +
-          (draft.length - LIMIT) +
-          " characters over the 500 limit. Trim it and try again.",
+          (draft.length - REPLY_LIMIT) +
+          " characters over the " +
+          REPLY_LIMIT +
+          " limit. Trim it and try again.",
+      );
+      return;
+    }
+    setPosting(true);
+    const { data, error, response } = await api.POST("/posts/{post_id}/replies", {
+      params: { path: { post_id: POST.id } },
+      body: { text: draft.trim() },
+    });
+    setPosting(false);
+    if (error || !data) {
+      setReplyError(
+        response.status === 422
+          ? "A reply cannot be empty or over the " + REPLY_LIMIT + " character limit."
+          : "Something went wrong posting your reply. Try again.",
       );
       return;
     }
     setReplies(
       replies.concat([
         {
-          id: "r_" + (9200 + replies.length),
+          id: data.id,
           name: me.name,
-          username: me.username,
-          time: "12:06",
-          content: draft.trim(),
+          username: data.authorUsername,
+          time: formatPublishedAt(data.publishedAt),
+          content: data.text,
           fresh: true,
         },
       ]),
@@ -233,6 +299,26 @@ export default function Screen() {
     }
     setRemoved(true);
     setConfirmPost(false);
+  }
+
+  // AC-040: the owner deletes their own reply and confirms, so it no longer appears
+  // under the post. AC-041 / NFR-006: delete is only ever offered here when the reply
+  // belongs to the signed-in viewer, so another member's reply never reaches this
+  // handler.
+  async function deleteReply(replyId) {
+    setDeletingReply(true);
+    setReplyDeleteError("");
+    const { error } = await api.DELETE("/replies/{reply_id}", {
+      params: { path: { reply_id: replyId } },
+    });
+    setDeletingReply(false);
+    if (error) {
+      setReplyDeleteError("Something went wrong deleting your reply. Try again.");
+      return;
+    }
+    setReplies(replies.filter((x) => x.id !== replyId));
+    setConfirmReply(null);
+    setStatus("Reply deleted.");
   }
 
   const headerBar = (
@@ -532,7 +618,7 @@ export default function Screen() {
                 size="sm"
                 variant="ghost"
                 aria-pressed={liked}
-                onClick={toggleLike}
+                onClick={() => void toggleLike()}
                 style={{
                   color: liked ? brand.accentColor : brand.neutralColor,
                   border: "1px solid " + (liked ? brand.accentColor : HAIR),
@@ -702,7 +788,6 @@ export default function Screen() {
                         key: "reason",
                         label: "Reason",
                         type: "select",
-                        required: true,
                         options: REPORT_REASONS,
                       },
                       {
@@ -713,12 +798,18 @@ export default function Screen() {
                       },
                     ]}
                     submitLabel="Send report"
-                    successMessage="Report sent. A moderator will review it."
-                    onSubmit={() => {
-                      setReported(true);
-                      setStatus("Report sent to the moderation queue.");
-                    }}
+                    onSubmit={submitReport}
                   />
+                  {reportError ? (
+                    <p
+                      role="alert"
+                      className="mt-2 flex items-center gap-2 text-sm"
+                      style={{ color: brand.primaryColor }}
+                    >
+                      <AlertCircle size={14} aria-hidden="true" />
+                      {reportError}
+                    </p>
+                  ) : null}
                 </div>
               )
             ) : null}
@@ -857,28 +948,38 @@ export default function Screen() {
                               </span>
                               <Button
                                 size="sm"
+                                disabled={deletingReply}
                                 style={{
                                   border: "1px solid " + brand.accentColor,
                                   backgroundColor: "transparent",
                                   color: brand.primaryColor,
                                   borderRadius: brand.radius,
                                 }}
-                                onClick={() => {
-                                  setReplies(replies.filter((x) => x.id !== r.id));
-                                  setConfirmReply(null);
-                                  setStatus("Reply deleted.");
-                                }}
+                                onClick={() => void deleteReply(r.id)}
                               >
-                                Yes, delete
+                                {deletingReply ? "Deleting…" : "Yes, delete"}
                               </Button>
                               <Button
                                 size="sm"
                                 variant="ghost"
                                 style={quiet}
-                                onClick={() => setConfirmReply(null)}
+                                onClick={() => {
+                                  setConfirmReply(null);
+                                  setReplyDeleteError("");
+                                }}
                               >
                                 Keep it
                               </Button>
+                              {replyDeleteError ? (
+                                <p
+                                  role="alert"
+                                  className="w-full flex items-center gap-2 text-sm"
+                                  style={{ color: brand.primaryColor }}
+                                >
+                                  <AlertCircle size={14} aria-hidden="true" />
+                                  {replyDeleteError}
+                                </p>
+                              ) : null}
                             </div>
                           ) : (
                             <Button
@@ -886,7 +987,10 @@ export default function Screen() {
                               variant="ghost"
                               className="mt-2 -ml-2"
                               style={quiet}
-                              onClick={() => setConfirmReply(r.id)}
+                              onClick={() => {
+                                setConfirmReply(r.id);
+                                setReplyDeleteError("");
+                              }}
                             >
                               <Trash size={14} aria-hidden="true" /> Delete reply
                             </Button>
@@ -939,19 +1043,20 @@ export default function Screen() {
                     }}
                   >
                     {left < 0
-                      ? Math.abs(left) + " characters over the 500 limit"
-                      : left + " of 500 characters left"}
+                      ? Math.abs(left) + " characters over the " + REPLY_LIMIT + " limit"
+                      : left + " of " + REPLY_LIMIT + " characters left"}
                   </span>
                   <Button
                     type="submit"
                     size="md"
+                    disabled={posting}
                     style={{
                       backgroundColor: brand.accentColor,
                       color: brand.backgroundColor,
                       borderRadius: brand.radius,
                     }}
                   >
-                    Post reply
+                    {posting ? "Posting…" : "Post reply"}
                   </Button>
                 </div>
                 {replyError ? (
