@@ -242,7 +242,9 @@ export interface paths {
         /**
          * Get Post
          * @description US-010: a public post, with its like count and whether the caller liked it. Public:
-         *     no sign-in required. AC-022: a deleted post is reported as not found.
+         *     no sign-in required. AC-022: a deleted post is reported as not found. Likes are
+         *     not part of this sprint's work, so `like_count` and `liked_by_viewer` stay at their
+         *     default values; `is_edited` reflects AC-020.
          */
         get: operations["get_post_posts__post_id__get"];
         put?: never;
@@ -256,7 +258,13 @@ export interface paths {
         delete: operations["delete_post_posts__post_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Update Post
+         * @description AC-020: edit the text of a post the caller owns and mark it as edited. AC-021 /
+         *     NFR-006: refused when the caller did not create the post. Required-field and
+         *     character-limit validation is the request model itself (`PostUpdateRequest`).
+         */
+        patch: operations["update_post_posts__post_id__patch"];
         trace?: never;
     };
     "/health": {
@@ -388,7 +396,8 @@ export interface components {
          * PostDetailResponse
          * @description 200 body of `GET /posts/{id}` (US-010): a single public post, with its like
          *     count and whether the caller liked it. `liked_by_viewer` is always `false` for a
-         *     signed-out caller, since there is no one to have liked it.
+         *     signed-out caller, since there is no one to have liked it. `is_edited` is `true`
+         *     once the owner has saved an edit to it (AC-020).
          */
         PostDetailResponse: {
             /** Id */
@@ -404,6 +413,8 @@ export interface components {
             likeCount: number;
             /** Likedbyviewer */
             likedByViewer: boolean;
+            /** Isedited */
+            isEdited: boolean;
         };
         /**
          * PostSummary
@@ -422,6 +433,34 @@ export interface components {
              * Format: date-time
              */
             publishedAt: string;
+        };
+        /**
+         * PostUpdateRequest
+         * @description Body of `PATCH /posts/{id}` (AC-020): the post's new text. Capped at the same
+         *     ~500-character limit as creation; a blank or over-limit value fails validation (422)
+         *     before any ownership check runs.
+         */
+        PostUpdateRequest: {
+            /** Text */
+            text: string;
+        };
+        /**
+         * PostUpdateResponse
+         * @description 200 body of `PATCH /posts/{id}` (AC-020): the post with its updated text, now
+         *     marked as edited.
+         */
+        PostUpdateResponse: {
+            /** Id */
+            id: string;
+            /** Text */
+            text: string;
+            /**
+             * Publishedat
+             * Format: date-time
+             */
+            publishedAt: string;
+            /** Isedited */
+            isEdited: boolean;
         };
         /**
          * ProfilePostsResponse
@@ -1010,7 +1049,63 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description You can only delete your own posts. */
+            /** @description You can only edit or delete your own posts. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No post exists with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_post_posts__post_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PostUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostUpdateResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You can only edit or delete your own posts. */
             403: {
                 headers: {
                     [name: string]: unknown;

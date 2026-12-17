@@ -187,9 +187,10 @@ export default function Screen() {
     setStatus("Reply posted.");
   }
 
-  function saveEdit(e) {
+  async function saveEdit(e) {
     e.preventDefault();
-    if (!editDraft.trim()) {
+    const text = editDraft.trim();
+    if (!text) {
       setEditError("A post needs some text. Write something or delete the post instead.");
       return;
     }
@@ -197,8 +198,20 @@ export default function Screen() {
       setEditError("That is " + (editDraft.length - LIMIT) + " characters over the 500 limit.");
       return;
     }
-    setContent(editDraft.trim());
-    setEdited(true);
+    const { data, error, response } = await api.PATCH("/posts/{post_id}", {
+      params: { path: { post_id: POST.id } },
+      body: { text },
+    });
+    if (error || !data) {
+      setEditError(
+        response.status === 403
+          ? "You can only edit your own posts."
+          : "Something went wrong updating your post. Try again.",
+      );
+      return;
+    }
+    setContent(data.text);
+    setEdited(data.isEdited);
     setEditing(false);
     setEditError("");
     setStatus("Post updated.");

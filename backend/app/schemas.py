@@ -133,7 +133,8 @@ class PostSummary(ApiModel):
 class PostDetailResponse(ApiModel):
     """200 body of `GET /posts/{id}` (US-010): a single public post, with its like
     count and whether the caller liked it. `liked_by_viewer` is always `false` for a
-    signed-out caller, since there is no one to have liked it.
+    signed-out caller, since there is no one to have liked it. `is_edited` is `true`
+    once the owner has saved an edit to it (AC-020).
     """
 
     id: str
@@ -141,6 +142,27 @@ class PostDetailResponse(ApiModel):
     published_at: datetime
     like_count: int
     liked_by_viewer: bool
+    is_edited: bool
+
+
+class PostUpdateRequest(ApiModel):
+    """Body of `PATCH /posts/{id}` (AC-020): the post's new text. Capped at the same
+    ~500-character limit as creation; a blank or over-limit value fails validation (422)
+    before any ownership check runs.
+    """
+
+    text: Annotated[str, Field(min_length=1, max_length=500)]
+
+
+class PostUpdateResponse(ApiModel):
+    """200 body of `PATCH /posts/{id}` (AC-020): the post with its updated text, now
+    marked as edited.
+    """
+
+    id: str
+    text: str
+    published_at: datetime
+    is_edited: bool
 
 
 class ProfilePostsResponse(ApiModel):

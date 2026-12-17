@@ -324,7 +324,7 @@ export default function Screen() {
     patch(p.id, (x) => ({ ...x, liked: !x.liked, likes: x.likes + (x.liked ? -1 : 1) }));
   }
 
-  function saveEdit(p) {
+  async function saveEdit(p) {
     const text = editText.trim();
     if (!text) {
       setEditError("A post cannot be empty. Delete it instead if you want it gone.");
@@ -334,7 +334,19 @@ export default function Screen() {
       setEditError("That is " + (text.length - LIMIT) + " characters over the 500 limit.");
       return;
     }
-    patch(p.id, (x) => ({ ...x, content: text, is_edited: true }));
+    const { data, error, response } = await api.PATCH("/posts/{post_id}", {
+      params: { path: { post_id: p.id } },
+      body: { text },
+    });
+    if (error || !data) {
+      setEditError(
+        response.status === 403
+          ? "You can only edit your own posts."
+          : "Something went wrong updating your post. Try again.",
+      );
+      return;
+    }
+    patch(p.id, (x) => ({ ...x, content: data.text, is_edited: data.isEdited }));
     setEditId(null);
     setEditError("");
     setNotice("Post updated. It now shows as edited.");

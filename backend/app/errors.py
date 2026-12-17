@@ -65,10 +65,11 @@ POST_NOT_FOUND = HTTPException(
     "No post exists with this id.",
 )
 
-# AC-023: DELETE /posts/{id} where the caller is signed in but does not own the post.
+# AC-021 / AC-023 / NFR-006: PATCH or DELETE /posts/{id} where the caller is signed in
+# but does not own the post.
 NOT_POST_OWNER = HTTPException(
     status.HTTP_403_FORBIDDEN,
-    "You can only delete your own posts.",
+    "You can only edit or delete your own posts.",
 )
 
 # AC-010: DELETE /account sent without confirming the deletion (confirm is not true).

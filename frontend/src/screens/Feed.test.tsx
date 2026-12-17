@@ -7,7 +7,9 @@ import { api } from "@/api/client";
 import { apiError, apiOk } from "@/api/test-responses";
 import Screen from "./Feed";
 
-vi.mock("@/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), DELETE: vi.fn() } }));
+vi.mock("@/api/client", () => ({
+  api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() },
+}));
 
 const mockNavigate = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/navigate", () => ({ useNavigate: () => mockNavigate }));
@@ -141,5 +143,59 @@ describe("Feed post delete", () => {
     expect(
       within(item as HTMLElement).queryByRole("button", { name: /Delete/ }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("Feed post edit", () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("[AC-020] edits an owned post within the character limit and marks it as edited", async () => {
+    vi.mocked(api.PATCH).mockResolvedValueOnce(
+      apiOk({
+        id: "p-306",
+        text: "Two years of notebooks, actually. I recounted.",
+        publishedAt: "2026-12-17T16:00:00Z",
+        isEdited: true,
+      }),
+    );
+
+    renderScreen();
+    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const editBox = screen.getByLabelText("Edit your post");
+    await userEvent.clear(editBox);
+    await userEvent.type(editBox, "Two years of notebooks, actually. I recounted.");
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(api.PATCH).toHaveBeenCalledWith("/posts/{post_id}", {
+      params: { path: { post_id: "p-306" } },
+      body: { text: "Two years of notebooks, actually. I recounted." },
+    });
+    expect(
+      await screen.findByText("Two years of notebooks, actually. I recounted."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Post updated. It now shows as edited.");
+  });
+
+  it("[AC-020] shows an error and keeps editing open when saving the edit fails", async () => {
+    vi.mocked(api.PATCH).mockResolvedValueOnce(apiError({}, 500));
+
+    renderScreen();
+    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const editBox = screen.getByLabelText("Edit your post");
+    await userEvent.clear(editBox);
+    await userEvent.type(editBox, "A replacement thought.");
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Something went wrong updating your post. Try again.",
+    );
+    expect(editBox).toHaveValue("A replacement thought.");
+  });
+
+  it("[AC-021] hides the edit action on posts owned by another member", async () => {
+    renderScreen();
+    expect(screen.getAllByRole("button", { name: "Edit" })).toHaveLength(1);
   });
 });

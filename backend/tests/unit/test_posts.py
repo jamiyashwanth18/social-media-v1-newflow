@@ -1,6 +1,7 @@
-"""US-007: publish a short plain-text post. US-009: delete your own post
-(backend/app/routers/posts.py)."""
+"""US-007: publish a short plain-text post. US-008: edit one's own post text. US-009:
+delete your own post (backend/app/routers/posts.py)."""
 
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -10,8 +11,8 @@ from sqlalchemy.orm import Session
 
 from app.auth import USER_ROLE, hash_password
 from app.models import Post, User
-from app.routers.posts import create_post, delete_post, get_post
-from app.schemas import PostCreateRequest
+from app.routers.posts import create_post, delete_post, get_post, update_post
+from app.schemas import PostCreateRequest, PostUpdateRequest
 
 
 def _make_user(db_session: Session, **overrides: object) -> User:
@@ -69,12 +70,11 @@ def test_ac019_rejects_an_empty_post() -> None:
 
 
 def _make_post(db_session: Session, author: User, **overrides: object) -> Post:
-    from datetime import UTC, datetime
-
     values: dict[str, object] = {
         "id": str(uuid4()),
         "author_id": author.id,
         "content": "A post to delete",
+        "is_edited": False,
         "created_at": datetime.now(UTC),
     }
     values.update(overrides)
@@ -134,3 +134,50 @@ def test_ac023_rejects_deleting_another_members_post(db_session: Session) -> Non
     assert exc_info.value.status_code == 403
     stored = db_session.get(Post, post.id)
     assert stored.removed_at is None
+
+
+def test_ac020_edits_the_text_and_marks_the_post_as_edited(db_session: Session) -> None:
+    owner = _make_user(db_session)
+    post = _make_post(db_session, owner, content="Original launch announcement for my app")
+    body = PostUpdateRequest(text="Updated launch announcement, now live!")
+
+    response = update_post(post.id, body, owner, db_session)
+
+    assert response.text == "Updated launch announcement, now live!"
+    assert response.is_edited is True
+
+    stored = db_session.get(Post, post.id)
+    assert stored is not None
+    assert stored.content == "Updated launch announcement, now live!"
+    assert stored.is_edited is True
+
+
+def test_ac021_rejects_editing_another_members_post(db_session: Session) -> None:
+    owner = _make_user(db_session)
+    other = _make_user(db_session)
+    post = _make_post(db_session, owner, content="Original launch announcement for my app")
+    body = PostUpdateRequest(text="Trying to change someone else's post")
+
+    with pytest.raises(HTTPException) as exc:
+        update_post(post.id, body, other, db_session)
+
+    assert exc.value.status_code == 403
+    stored = db_session.get(Post, post.id)
+    assert stored is not None
+    assert stored.content == "Original launch announcement for my app"
+    assert stored.is_edited is False
+
+
+def test_ac020_edit_fails_for_an_unknown_post_id(db_session: Session) -> None:
+    owner = _make_user(db_session)
+    body = PostUpdateRequest(text="Updated text")
+
+    with pytest.raises(HTTPException) as exc:
+        update_post(str(uuid4()), body, owner, db_session)
+
+    assert exc.value.status_code == 404
+
+
+def test_ac020_rejects_text_over_the_character_limit() -> None:
+    with pytest.raises(ValidationError):
+        PostUpdateRequest(text="x" * 501)

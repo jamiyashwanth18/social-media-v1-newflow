@@ -494,7 +494,7 @@
           "Posts"
         ],
         "summary": "Get Post",
-        "description": "US-010: a public post, with its like count and whether the caller liked it. Public:\nno sign-in required. AC-022: a deleted post is reported as not found.",
+        "description": "US-010: a public post, with its like count and whether the caller liked it. Public:\nno sign-in required. AC-022: a deleted post is reported as not found. Likes are\nnot part of this sprint's work, so `like_count` and `liked_by_viewer` stay at their\ndefault values; `is_edited` reflects AC-020.",
         "operationId": "get_post_posts__post_id__get",
         "parameters": [
           {
@@ -517,6 +517,71 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "No post exists with this id."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Update Post",
+        "description": "AC-020: edit the text of a post the caller owns and mark it as edited. AC-021 /\nNFR-006: refused when the caller did not create the post. Required-field and\ncharacter-limit validation is the request model itself (`PostUpdateRequest`).",
+        "operationId": "update_post_posts__post_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostUpdateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "403": {
+            "description": "You can only edit or delete your own posts."
           },
           "404": {
             "description": "No post exists with this id."
@@ -564,7 +629,7 @@
             "description": "Sign in first."
           },
           "403": {
-            "description": "You can only delete your own posts."
+            "description": "You can only edit or delete your own posts."
           },
           "404": {
             "description": "No post exists with this id."
@@ -795,6 +860,10 @@
           "likedByViewer": {
             "type": "boolean",
             "title": "Likedbyviewer"
+          },
+          "isEdited": {
+            "type": "boolean",
+            "title": "Isedited"
           }
         },
         "type": "object",
@@ -803,10 +872,11 @@
           "text",
           "publishedAt",
           "likeCount",
-          "likedByViewer"
+          "likedByViewer",
+          "isEdited"
         ],
         "title": "PostDetailResponse",
-        "description": "200 body of `GET /posts/{id}` (US-010): a single public post, with its like\ncount and whether the caller liked it. `liked_by_viewer` is always `false` for a\nsigned-out caller, since there is no one to have liked it."
+        "description": "200 body of `GET /posts/{id}` (US-010): a single public post, with its like\ncount and whether the caller liked it. `liked_by_viewer` is always `false` for a\nsigned-out caller, since there is no one to have liked it. `is_edited` is `true`\nonce the owner has saved an edit to it (AC-020)."
       },
       "PostSummary": {
         "properties": {
@@ -832,6 +902,52 @@
         ],
         "title": "PostSummary",
         "description": "One post in a member's public post list (AC-011): just enough to show it in a feed.\n\nAlso the 201 body of `POST /posts` (AC-017): the published post, with its text and\nthe time it was created."
+      },
+      "PostUpdateRequest": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "PostUpdateRequest",
+        "description": "Body of `PATCH /posts/{id}` (AC-020): the post's new text. Capped at the same\n~500-character limit as creation; a blank or over-limit value fails validation (422)\nbefore any ownership check runs."
+      },
+      "PostUpdateResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Publishedat"
+          },
+          "isEdited": {
+            "type": "boolean",
+            "title": "Isedited"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "text",
+          "publishedAt",
+          "isEdited"
+        ],
+        "title": "PostUpdateResponse",
+        "description": "200 body of `PATCH /posts/{id}` (AC-020): the post with its updated text, now\nmarked as edited."
       },
       "ProfilePostsResponse": {
         "properties": {
