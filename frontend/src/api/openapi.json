@@ -448,7 +448,7 @@
           "Posts"
         ],
         "summary": "Get Post",
-        "description": "US-010: a public post, with its like count and whether the caller liked it. Public:\nno sign-in required. Scaffolded: no persistence yet.",
+        "description": "US-010: a public post, with its like count and whether the caller liked it. Public:\nno sign-in required. AC-022: a deleted post is reported as not found.",
         "operationId": "get_post_posts__post_id__get",
         "parameters": [
           {
@@ -471,6 +471,54 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "No post exists with this id."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Delete Post",
+        "description": "AC-022: the owner deletes their own post, removing it from their profile, feeds\nand the explore timeline. AC-023: a signed-in member who does not own the post is\nrefused.",
+        "operationId": "delete_post_posts__post_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "403": {
+            "description": "You can only delete your own posts."
           },
           "404": {
             "description": "No post exists with this id."

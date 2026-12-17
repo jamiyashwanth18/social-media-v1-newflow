@@ -258,6 +258,8 @@ export default function Screen() {
   const [editText, setEditText] = React.useState("");
   const [editError, setEditError] = React.useState("");
   const [confirmId, setConfirmId] = React.useState(null);
+  const [deleting, setDeleting] = React.useState(false);
+  const [deleteError, setDeleteError] = React.useState("");
   const [gate, setGate] = React.useState("");
   const [updated, setUpdated] = React.useState("4 minutes ago");
 
@@ -336,6 +338,26 @@ export default function Screen() {
     setEditId(null);
     setEditError("");
     setNotice("Post updated. It now shows as edited.");
+  }
+
+  // AC-022: the owner deletes their own post and confirms; it comes off the home feed
+  // and explore timeline. AC-023: the delete control only ever shows for the owner's
+  // own posts (see `p.mine && signedIn` below), so another member's post cannot reach
+  // this handler.
+  async function deletePost(p) {
+    setDeleting(true);
+    setDeleteError("");
+    const { error } = await api.DELETE("/posts/{post_id}", {
+      params: { path: { post_id: p.id } },
+    });
+    setDeleting(false);
+    if (error) {
+      setDeleteError("Something went wrong deleting your post. Try again.");
+      return;
+    }
+    setLists((l) => ({ ...l, [tab]: l[tab].filter((x) => x.id !== p.id) }));
+    setConfirmId(null);
+    setNotice("Post deleted.");
   }
 
   const tabs = signedIn
@@ -795,25 +817,29 @@ export default function Screen() {
                             Delete this post? It leaves your profile, the home feeds and explore.
                             This cannot be undone.
                           </p>
+                          {deleteError ? (
+                            <p role="alert" className="mt-2 flex items-start gap-2 text-sm">
+                              <AlertCircle
+                                size={15}
+                                className="mt-0.5 shrink-0"
+                                aria-hidden="true"
+                              />
+                              {deleteError}
+                            </p>
+                          ) : null}
                           <div className="mt-3 flex gap-3">
                             <Button
                               className="vt-focus min-h-11 px-4 text-sm"
+                              disabled={deleting}
                               style={{
                                 backgroundColor: brand.primaryColor,
                                 color: brand.backgroundColor,
                                 borderRadius: brand.radius,
                                 border: "1px solid transparent",
                               }}
-                              onClick={() => {
-                                setLists((l) => ({
-                                  ...l,
-                                  [tab]: l[tab].filter((x) => x.id !== p.id),
-                                }));
-                                setConfirmId(null);
-                                setNotice("Post deleted.");
-                              }}
+                              onClick={() => void deletePost(p)}
                             >
-                              Delete post
+                              {deleting ? "Deleting…" : "Delete post"}
                             </Button>
                             <Button
                               className="vt-focus min-h-11 px-4 text-sm"
@@ -823,7 +849,10 @@ export default function Screen() {
                                 border: "1px solid " + HAIR,
                                 borderRadius: brand.radius,
                               }}
-                              onClick={() => setConfirmId(null)}
+                              onClick={() => {
+                                setConfirmId(null);
+                                setDeleteError("");
+                              }}
                             >
                               Keep it
                             </Button>
@@ -869,7 +898,10 @@ export default function Screen() {
                                 type="button"
                                 className={iconBtn()}
                                 style={metaStyle}
-                                onClick={() => setConfirmId(p.id)}
+                                onClick={() => {
+                                  setConfirmId(p.id);
+                                  setDeleteError("");
+                                }}
                               >
                                 <Trash size={15} aria-hidden="true" /> Delete
                               </button>

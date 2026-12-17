@@ -57,6 +57,12 @@ export default function Screen() {
   const [followPending, setFollowPending] = React.useState(false);
   const [followError, setFollowError] = React.useState("");
 
+  // AC-022 / AC-023: only the signed-in owner's own profile offers a delete control
+  // for a post, and only after a confirm step.
+  const [confirmDeleteId, setConfirmDeleteId] = React.useState<string | null>(null);
+  const [deletingId, setDeletingId] = React.useState<string | null>(null);
+  const [deleteError, setDeleteError] = React.useState("");
+
   const loadProfile = React.useCallback(async (name: string) => {
     setProfileLoading(true);
     setProfileError("");
@@ -220,6 +226,25 @@ export default function Screen() {
     );
   }, [profile]);
 
+  // AC-022: the owner deletes their own post and confirms, removing it from the
+  // displayed list. AC-023: this is only ever reachable from the owner's own
+  // profile (see `isOwnProfile` below), so another member's post cannot be deleted
+  // from here.
+  async function handleDeletePost(postId: string) {
+    setDeletingId(postId);
+    setDeleteError("");
+    const { error } = await api.DELETE("/posts/{post_id}", {
+      params: { path: { post_id: postId } },
+    });
+    setDeletingId(null);
+    if (error) {
+      setDeleteError("Something went wrong deleting your post. Try again.");
+      return;
+    }
+    setPosts((current) => current.filter((post) => post.id !== postId));
+    setConfirmDeleteId(null);
+  }
+
   const panel = {
     backgroundColor: SURFACE,
     border: "1px solid " + HAIR,
@@ -369,6 +394,55 @@ export default function Screen() {
                       <p className="mt-3 text-xs" style={{ color: brand.neutralColor }}>
                         {formatPostDate(post.publishedAt)}
                       </p>
+                      {isOwnProfile ? (
+                        confirmDeleteId === post.id ? (
+                          <div
+                            className="mt-3"
+                            role="alertdialog"
+                            aria-label="Confirm deleting this post"
+                          >
+                            <p className="text-sm">Delete this post?</p>
+                            {deleteError ? (
+                              <p role="alert" className="mt-2 text-sm">
+                                {deleteError}
+                              </p>
+                            ) : null}
+                            <div className="mt-2 flex gap-2">
+                              <Button
+                                type="button"
+                                data-testid={`confirm-delete-post-${post.id}`}
+                                disabled={deletingId === post.id}
+                                onClick={() => void handleDeletePost(post.id)}
+                              >
+                                {deletingId === post.id ? "Deleting…" : "Yes, delete it"}
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                onClick={() => {
+                                  setConfirmDeleteId(null);
+                                  setDeleteError("");
+                                }}
+                              >
+                                Keep it
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            className="mt-3"
+                            data-testid={`delete-post-${post.id}`}
+                            onClick={() => {
+                              setConfirmDeleteId(post.id);
+                              setDeleteError("");
+                            }}
+                          >
+                            Delete post
+                          </Button>
+                        )
+                      ) : null}
                     </li>
                   ))}
                 </ul>

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -7,7 +7,7 @@ import { api } from "@/api/client";
 import { apiError, apiOk } from "@/api/test-responses";
 import Screen from "./Feed";
 
-vi.mock("@/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
+vi.mock("@/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), DELETE: vi.fn() } }));
 
 const mockNavigate = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/navigate", () => ({ useNavigate: () => mockNavigate }));
@@ -87,5 +87,59 @@ describe("Feed compose box", () => {
       "Something went wrong publishing your post. Try again.",
     );
     expect(composer()).toHaveValue("A thought that the server rejects.");
+  });
+});
+
+describe("Feed post delete", () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const MINE_TEXT =
+    "Three years of notebooks in a box under the desk. Keeping two, recycling the rest, and I already feel lighter.";
+  const OTHERS_TEXT =
+    "Spent the morning rewriting the first paragraph of the report eleven times. The twelfth one was the first draft again.";
+
+  it("[AC-022] deletes the owner's post after confirming and removes it from the feed", async () => {
+    vi.mocked(api.DELETE).mockResolvedValueOnce(apiOk(undefined, 204));
+
+    renderScreen();
+    const item = screen.getByText(MINE_TEXT).closest("li");
+    expect(item).not.toBeNull();
+
+    await userEvent.click(within(item as HTMLElement).getByRole("button", { name: /Delete/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Delete post" }));
+
+    expect(api.DELETE).toHaveBeenCalledWith("/posts/{post_id}", {
+      params: { path: { post_id: "p-306" } },
+    });
+    await waitFor(() => {
+      expect(screen.queryByText(MINE_TEXT)).not.toBeInTheDocument();
+    });
+    expect(await screen.findByRole("status")).toHaveTextContent("Post deleted.");
+  });
+
+  it("[AC-022] shows an error and keeps the post when deleting fails", async () => {
+    vi.mocked(api.DELETE).mockResolvedValueOnce(apiError({}, 500));
+
+    renderScreen();
+    const item = screen.getByText(MINE_TEXT).closest("li");
+
+    await userEvent.click(within(item as HTMLElement).getByRole("button", { name: /Delete/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Delete post" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Something went wrong deleting your post. Try again.",
+    );
+    expect(screen.getByText(MINE_TEXT)).toBeInTheDocument();
+  });
+
+  it("[AC-023] shows no delete control on another member's post", async () => {
+    renderScreen();
+    const item = screen.getByText(OTHERS_TEXT).closest("li");
+    expect(item).not.toBeNull();
+    expect(
+      within(item as HTMLElement).queryByRole("button", { name: /Delete/ }),
+    ).not.toBeInTheDocument();
   });
 });

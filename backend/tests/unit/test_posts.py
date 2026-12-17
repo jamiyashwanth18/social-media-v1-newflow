@@ -1,14 +1,16 @@
-"""US-007: publish a short plain-text post (backend/app/routers/posts.py)."""
+"""US-007: publish a short plain-text post. US-009: delete your own post
+(backend/app/routers/posts.py)."""
 
 from uuid import uuid4
 
 import pytest
+from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.auth import USER_ROLE, hash_password
 from app.models import Post, User
-from app.routers.posts import create_post
+from app.routers.posts import create_post, delete_post, get_post
 from app.schemas import PostCreateRequest
 
 
@@ -64,3 +66,71 @@ def test_ac018_rejects_text_over_500_characters() -> None:
 def test_ac019_rejects_an_empty_post() -> None:
     with pytest.raises(ValidationError):
         PostCreateRequest(text="")
+
+
+def _make_post(db_session: Session, author: User, **overrides: object) -> Post:
+    from datetime import UTC, datetime
+
+    values: dict[str, object] = {
+        "id": str(uuid4()),
+        "author_id": author.id,
+        "content": "A post to delete",
+        "created_at": datetime.now(UTC),
+    }
+    values.update(overrides)
+    post = Post(**values)
+    db_session.add(post)
+    db_session.flush()
+    return post
+
+
+def test_ac022_owner_deletes_their_own_post(db_session: Session) -> None:
+    owner = _make_user(db_session)
+    post = _make_post(db_session, owner)
+
+    result = delete_post(post.id, owner, db_session)
+
+    assert result is None
+    stored = db_session.get(Post, post.id)
+    assert stored.removed_at is not None
+
+
+def test_ac022_deleted_post_is_no_longer_found(db_session: Session) -> None:
+    owner = _make_user(db_session)
+    post = _make_post(db_session, owner)
+
+    delete_post(post.id, owner, db_session)
+
+    with pytest.raises(HTTPException) as exc_info:
+        get_post(post.id, db_session)
+    assert exc_info.value.status_code == 404
+
+
+def test_ac022_deleting_an_already_deleted_post_is_refused(db_session: Session) -> None:
+    owner = _make_user(db_session)
+    post = _make_post(db_session, owner)
+    delete_post(post.id, owner, db_session)
+
+    with pytest.raises(HTTPException) as exc_info:
+        delete_post(post.id, owner, db_session)
+    assert exc_info.value.status_code == 404
+
+
+def test_ac022_deleting_an_unknown_post_is_refused(db_session: Session) -> None:
+    owner = _make_user(db_session)
+
+    with pytest.raises(HTTPException) as exc_info:
+        delete_post(str(uuid4()), owner, db_session)
+    assert exc_info.value.status_code == 404
+
+
+def test_ac023_rejects_deleting_another_members_post(db_session: Session) -> None:
+    owner = _make_user(db_session)
+    other = _make_user(db_session)
+    post = _make_post(db_session, owner)
+
+    with pytest.raises(HTTPException) as exc_info:
+        delete_post(post.id, other, db_session)
+    assert exc_info.value.status_code == 403
+    stored = db_session.get(Post, post.id)
+    assert stored.removed_at is None

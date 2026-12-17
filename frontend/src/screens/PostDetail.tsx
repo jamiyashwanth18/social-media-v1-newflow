@@ -7,6 +7,7 @@ import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
 import { DataForm } from "@/blocks";
+import { api } from "@/api/client";
 
 const { Button, Textarea, Label, Select, Badge, Avatar, Empty } = UI;
 
@@ -120,6 +121,8 @@ export default function Screen() {
   const [editError, setEditError] = React.useState("");
   const [confirmPost, setConfirmPost] = React.useState(false);
   const [removed, setRemoved] = React.useState(false);
+  const [deleting, setDeleting] = React.useState(false);
+  const [deleteError, setDeleteError] = React.useState("");
 
   const [liked, setLiked] = React.useState(false);
   const [likes, setLikes] = React.useState(POST.likes);
@@ -199,6 +202,24 @@ export default function Screen() {
     setEditing(false);
     setEditError("");
     setStatus("Post updated.");
+  }
+
+  // AC-022: the owner deletes their own post and confirms, removing it from their
+  // profile, feeds and explore. AC-023: delete is only ever offered here when
+  // `isAuthor` is true, so another member's post never reaches this handler.
+  async function deletePost() {
+    setDeleting(true);
+    setDeleteError("");
+    const { error } = await api.DELETE("/posts/{post_id}", {
+      params: { path: { post_id: POST.id } },
+    });
+    setDeleting(false);
+    if (error) {
+      setDeleteError("Something went wrong deleting your post. Try again.");
+      return;
+    }
+    setRemoved(true);
+    setConfirmPost(false);
   }
 
   const headerBar = (
@@ -553,6 +574,7 @@ export default function Screen() {
                     onClick={() => {
                       setConfirmPost(true);
                       setEditing(false);
+                      setDeleteError("");
                     }}
                   >
                     <Trash size={14} aria-hidden="true" /> Delete post
@@ -591,27 +613,39 @@ export default function Screen() {
                   It leaves your profile, the home feed and explore, and its {replies.length}{" "}
                   replies go with it. This cannot be undone.
                 </p>
+                {deleteError ? (
+                  <p
+                    role="alert"
+                    className="mt-2 flex items-center gap-2 text-sm"
+                    style={{ color: brand.primaryColor }}
+                  >
+                    <AlertCircle size={14} aria-hidden="true" />
+                    {deleteError}
+                  </p>
+                ) : null}
                 <div className="mt-4 flex gap-3">
                   <Button
                     size="sm"
+                    disabled={deleting}
                     style={{
                       border: "1px solid " + brand.accentColor,
                       color: brand.primaryColor,
                       backgroundColor: "transparent",
                       borderRadius: brand.radius,
                     }}
-                    onClick={() => {
-                      setRemoved(true);
-                      setConfirmPost(false);
-                    }}
+                    onClick={() => void deletePost()}
                   >
-                    <Trash size={14} aria-hidden="true" /> Yes, delete it
+                    <Trash size={14} aria-hidden="true" />{" "}
+                    {deleting ? "Deleting…" : "Yes, delete it"}
                   </Button>
                   <Button
                     size="sm"
                     variant="ghost"
                     style={quiet}
-                    onClick={() => setConfirmPost(false)}
+                    onClick={() => {
+                      setConfirmPost(false);
+                      setDeleteError("");
+                    }}
                   >
                     Keep the post
                   </Button>

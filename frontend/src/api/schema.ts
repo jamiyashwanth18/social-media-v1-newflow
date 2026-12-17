@@ -217,12 +217,18 @@ export interface paths {
         /**
          * Get Post
          * @description US-010: a public post, with its like count and whether the caller liked it. Public:
-         *     no sign-in required. Scaffolded: no persistence yet.
+         *     no sign-in required. AC-022: a deleted post is reported as not found.
          */
         get: operations["get_post_posts__post_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Post
+         * @description AC-022: the owner deletes their own post, removing it from their profile, feeds
+         *     and the explore timeline. AC-023: a signed-in member who does not own the post is
+         *     refused.
+         */
+        delete: operations["delete_post_posts__post_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -877,6 +883,56 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PostDetailResponse"];
                 };
+            };
+            /** @description No post exists with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_post_posts__post_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You can only delete your own posts. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description No post exists with this id. */
             404: {

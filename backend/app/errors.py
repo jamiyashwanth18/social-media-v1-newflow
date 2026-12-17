@@ -64,3 +64,9 @@ POST_NOT_FOUND = HTTPException(
     status.HTTP_404_NOT_FOUND,
     "No post exists with this id.",
 )
+
+# AC-023: DELETE /posts/{id} where the caller is signed in but does not own the post.
+NOT_POST_OWNER = HTTPException(
+    status.HTTP_403_FORBIDDEN,
+    "You can only delete your own posts.",
+)
