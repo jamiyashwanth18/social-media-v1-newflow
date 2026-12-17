@@ -3,6 +3,16 @@
 > Maintained by QuorQ AI SDLC. Text between `sdlc:auto` markers is regenerated; anything outside them is yours and is kept.
 
 <!-- sdlc:auto:start releases -->
+## 3a20d3713525 — 2026-12-17
+
+**Commit:** `3a20d37`
+
+**Delivered:**
+- US-003: Delete my own account and data
+- US-008: Edit my own post
+- US-009: Delete my own post
+- US-013: View my follow-based home feed
+
 ## 2ddae5fba25c — 2026-12-17
 
 **Commit:** `2ddae5f`
