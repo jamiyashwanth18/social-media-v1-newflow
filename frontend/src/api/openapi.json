@@ -302,6 +302,51 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Unfollow User",
+        "description": "AC-028: the signed-in caller stops following the member named by `id`; their\nfollower count decreases by one and the caller's home feed no longer includes\ntheir posts. Calling this when the caller does not currently follow `id` is not\nan error: it leaves the (absent) relationship unchanged and still returns 204.",
+        "operationId": "unfollow_user_users__id__follow_delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "404": {
+            "description": "No member exists with this username."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/account/profile": {

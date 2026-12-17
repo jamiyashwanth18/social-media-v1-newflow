@@ -308,3 +308,92 @@ def test_tc048_follower_count_increases_after_a_follow_and_reload(
     after = client.get("/users/nina_dev")
     assert after.status_code == 200, after.text
     assert after.json()["followersCount"] == 4
+
+
+# US-012: unfollow a member (AC-028).
+#
+# DELETE /users/{id}/follow lets a signed-in member stop following another member's
+# account, identified by the `id` the register/login responses carry (not the
+# username). GET /users/{username} reports the follower count these tests check
+# before and after each call. These tests make their own members through
+# `/auth/register`, since no endpoint of this story's contract creates a follow
+# relationship for them: they build it themselves through `POST /users/{id}/follow`.
+
+
+def test_tc049_follower_count_decreases_after_an_unfollow_and_reload(
+    client: TestClient,
+) -> None:
+    nina = _seed_nina_with_relationships(client)
+    nina_id = nina["id"]
+
+    # alice_w follows nina_dev, in addition to leo_k, ana_p, tom_r already following
+    # her, giving a baseline follower count of 4. Calls are made one after another on
+    # the shared client, swapping the Authorization header between each signed-in
+    # member, since this test uses one database connection.
+    alice, alice_token = _register_and_login(
+        client, username="alice_w", display_name="Alice W", bio="Member."
+    )
+    client.headers["Authorization"] = f"Bearer {alice_token}"
+    follow_alice = client.post(f"/users/{nina_id}/follow")
+    assert follow_alice.status_code == 201, follow_alice.text
+    del client.headers["Authorization"]
+
+    baseline = client.get("/users/nina_dev")
+    assert baseline.status_code == 200, baseline.text
+    assert baseline.json()["followersCount"] == 4
+
+    client.headers["Authorization"] = f"Bearer {alice_token}"
+    unfollow = client.delete(f"/users/{nina_id}/follow")
+    assert unfollow.status_code == 204, unfollow.text
+    del client.headers["Authorization"]
+
+    after = client.get("/users/nina_dev")
+    assert after.status_code == 200, after.text
+    assert after.json()["followersCount"] == 3
+
+
+def test_tc030_unfollow_is_rejected_when_no_valid_session_token_is_sent(
+    client: TestClient, auth_client: TestClient
+) -> None:
+    maria, _ = _register_and_login(
+        client, username="maria_dev", display_name="Maria Dev", bio="Member."
+    )
+    maria_id = maria["id"]
+
+    follow = auth_client.post(f"/users/{maria_id}/follow")
+    assert follow.status_code == 201, follow.text
+
+    baseline = client.get("/users/maria_dev")
+    assert baseline.status_code == 200, baseline.text
+    assert baseline.json()["followersCount"] == 1
+
+    assert "Authorization" not in client.headers
+    unfollow = client.delete(f"/users/{maria_id}/follow")
+    assert unfollow.status_code == 401, unfollow.text
+
+    after = client.get("/users/maria_dev")
+    assert after.status_code == 200, after.text
+    assert after.json()["followersCount"] == 1
+
+
+def test_tc031_unfollowing_a_member_not_currently_followed_leaves_follower_count_unchanged(
+    client: TestClient, auth_client: TestClient
+) -> None:
+    maria, _ = _register_and_login(
+        client, username="maria_dev", display_name="Maria Dev", bio="Member."
+    )
+    maria_id = maria["id"]
+
+    # liam_fox is the auth_client fixture's signed-in user: it does not follow
+    # maria_dev, so maria_dev's follower count starts at 0.
+    baseline = client.get("/users/maria_dev")
+    assert baseline.status_code == 200, baseline.text
+    assert baseline.json()["followersCount"] == 0
+
+    unfollow = auth_client.delete(f"/users/{maria_id}/follow")
+    assert unfollow.status_code == 204, unfollow.text
+    assert unfollow.text == "" or unfollow.content == b""
+
+    after = client.get("/users/maria_dev")
+    assert after.status_code == 200, after.text
+    assert after.json()["followersCount"] == 0

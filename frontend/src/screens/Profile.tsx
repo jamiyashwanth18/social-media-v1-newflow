@@ -200,6 +200,26 @@ export default function Screen() {
     );
   }, [profile]);
 
+  // AC-028: unfollow a member currently followed. Their follower count decreases by
+  // one and the control goes back to showing "Follow".
+  const handleUnfollow = React.useCallback(async () => {
+    if (!profile) return;
+    setFollowPending(true);
+    setFollowError("");
+    const { error } = await api.DELETE("/users/{id}/follow", {
+      params: { path: { id: profile.username } },
+    });
+    setFollowPending(false);
+    if (error) {
+      setFollowError("Something went wrong. Try again.");
+      return;
+    }
+    setFollowing(false);
+    setProfile((current) =>
+      current ? { ...current, followersCount: current.followersCount - 1 } : current,
+    );
+  }, [profile]);
+
   const panel = {
     backgroundColor: SURFACE,
     border: "1px solid " + HAIR,
@@ -250,8 +270,8 @@ export default function Screen() {
               <Button
                 data-testid="follow-btn"
                 className="ml-auto"
-                disabled={followPending || following}
-                onClick={() => void handleFollow()}
+                disabled={followPending}
+                onClick={() => void (following ? handleUnfollow() : handleFollow())}
               >
                 {following ? "Following" : "Follow"}
               </Button>

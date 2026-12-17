@@ -147,7 +147,14 @@ export interface paths {
          *     changes here). AC-027: following the caller's own `id` is refused.
          */
         post: operations["follow_user_users__id__follow_post"];
-        delete?: never;
+        /**
+         * Unfollow User
+         * @description AC-028: the signed-in caller stops following the member named by `id`; their
+         *     follower count decreases by one and the caller's home feed no longer includes
+         *     their posts. Calling this when the caller does not currently follow `id` is not
+         *     an error: it leaves the (absent) relationship unchanged and still returns 204.
+         */
+        delete: operations["unfollow_user_users__id__follow_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -714,6 +721,49 @@ export interface operations {
             };
             /** @description You already follow this member. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unfollow_user_users__id__follow_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No member exists with this username. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

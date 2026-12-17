@@ -139,3 +139,31 @@ def follow_user(
     )
     session.commit()
     return FollowResponse(followed_user_id=id)
+
+
+@router.delete(
+    "/{id}/follow",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        NOT_SIGNED_IN.status_code: {"description": NOT_SIGNED_IN.detail},
+        USER_NOT_FOUND.status_code: {"description": USER_NOT_FOUND.detail},
+    },
+)
+def unfollow_user(
+    id: Annotated[str, Path()],
+    current: Annotated[User, Depends(current_user)],
+    session: Annotated[Session, Depends(get_db)],
+) -> None:
+    """AC-028: the signed-in caller stops following the member named by `id`; their
+    follower count decreases by one and the caller's home feed no longer includes
+    their posts. Calling this when the caller does not currently follow `id` is not
+    an error: it leaves the (absent) relationship unchanged and still returns 204.
+    """
+    _find_user_by_id(session, id)
+    existing = session.scalars(
+        select(Follow).where(Follow.follower_id == current.id, Follow.followed_id == id)
+    ).first()
+    if existing is not None:
+        session.delete(existing)
+        session.commit()
+    return None

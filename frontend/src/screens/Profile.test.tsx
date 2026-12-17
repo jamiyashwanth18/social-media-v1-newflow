@@ -8,7 +8,9 @@ import { apiError, apiOk } from "@/api/test-responses";
 import { clearSessionToken, setSessionToken } from "@/lib/api";
 import Screen from "./Profile";
 
-vi.mock("@/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn() } }));
+vi.mock("@/api/client", () => ({
+  api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() },
+}));
 
 function renderScreen(username = "elinore") {
   return render(
@@ -235,6 +237,64 @@ describe("Profile screen", () => {
       "/users/{id}/follow",
       expect.objectContaining({ params: { path: { id: "elinore" } } }),
     );
+  });
+
+  it("[AC-028] unfollows the member and decreases the follower count", async () => {
+    setSessionToken(crypto.randomUUID());
+    vi.mocked(api.GET).mockImplementation((path) => {
+      if (path === "/users/{username}") return Promise.resolve(apiOk(PROFILE));
+      if (path === "/auth/me")
+        return Promise.resolve(
+          apiOk({ id: "u-2", email: "viewer@example.com", username: "viewer", role: "member" }),
+        );
+      return Promise.resolve(apiOk({ items: [], page: 1, hasMore: false }));
+    });
+    vi.mocked(api.POST).mockResolvedValue(apiOk({ followedUserId: "elinore" }, 201));
+    vi.mocked(api.DELETE).mockResolvedValue(apiOk(undefined, 204));
+
+    renderScreen();
+
+    const followBtn = await screen.findByTestId("follow-btn");
+    await userEvent.click(followBtn);
+    expect(await screen.findByText("Following")).toBeInTheDocument();
+    expect(screen.getByTestId("followers-count")).toHaveTextContent("1285 followers");
+
+    await userEvent.click(screen.getByTestId("follow-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("follow-btn")).toHaveTextContent("Follow");
+    });
+    expect(screen.getByTestId("followers-count")).toHaveTextContent("1284 followers");
+    expect(vi.mocked(api.DELETE)).toHaveBeenCalledWith(
+      "/users/{id}/follow",
+      expect.objectContaining({ params: { path: { id: "elinore" } } }),
+    );
+  });
+
+  it("[AC-028] shows an error and leaves the follow state unchanged when unfollow fails", async () => {
+    setSessionToken(crypto.randomUUID());
+    vi.mocked(api.GET).mockImplementation((path) => {
+      if (path === "/users/{username}") return Promise.resolve(apiOk(PROFILE));
+      if (path === "/auth/me")
+        return Promise.resolve(
+          apiOk({ id: "u-2", email: "viewer@example.com", username: "viewer", role: "member" }),
+        );
+      return Promise.resolve(apiOk({ items: [], page: 1, hasMore: false }));
+    });
+    vi.mocked(api.POST).mockResolvedValue(apiOk({ followedUserId: "elinore" }, 201));
+    vi.mocked(api.DELETE).mockResolvedValue(apiError({}, 500));
+
+    renderScreen();
+
+    const followBtn = await screen.findByTestId("follow-btn");
+    await userEvent.click(followBtn);
+    expect(await screen.findByText("Following")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByTestId("follow-btn"));
+
+    expect(await screen.findByText("Something went wrong. Try again.")).toBeInTheDocument();
+    expect(screen.getByTestId("follow-btn")).toHaveTextContent("Following");
+    expect(screen.getByTestId("followers-count")).toHaveTextContent("1285 followers");
   });
 
   it("[AC-027] hides the follow control on the signed-in member's own profile", async () => {
