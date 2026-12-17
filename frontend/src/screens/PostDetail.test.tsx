@@ -201,3 +201,74 @@ describe("PostDetail replies", () => {
     );
   });
 });
+
+describe("PostDetail report post", () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("[AC-045] reports the post with an optional reason and shows confirmation it was submitted", async () => {
+    vi.mocked(api.POST).mockResolvedValueOnce(
+      apiOk(
+        {
+          id: "rep_1",
+          postId: "p_4821",
+          reason: "Spam or a scam",
+          createdAt: "2026-12-17T11:52:00Z",
+        },
+        201,
+      ),
+    );
+
+    renderScreen();
+    await userEvent.click(screen.getByRole("button", { name: "Report" }));
+    await userEvent.selectOptions(screen.getByLabelText("Reason"), "Spam or a scam");
+    await userEvent.click(screen.getByRole("button", { name: "Send report" }));
+
+    expect(api.POST).toHaveBeenCalledWith("/posts/{post_id}/report", {
+      params: { path: { post_id: "p_4821" } },
+      body: { reason: "Spam or a scam" },
+    });
+    expect(await screen.findByText(/You reported this post/)).toBeInTheDocument();
+  });
+
+  it("[AC-046] does not send a second report once this post has already been reported", async () => {
+    vi.mocked(api.POST).mockResolvedValueOnce(
+      apiOk(
+        {
+          id: "rep_1",
+          postId: "p_4821",
+          reason: "Spam or a scam",
+          createdAt: "2026-12-17T11:52:00Z",
+        },
+        201,
+      ),
+    );
+
+    renderScreen();
+    await userEvent.click(screen.getByRole("button", { name: "Report" }));
+    await userEvent.selectOptions(screen.getByLabelText("Reason"), "Spam or a scam");
+    await userEvent.click(screen.getByRole("button", { name: "Send report" }));
+    await screen.findByText(/You reported this post/);
+
+    // Closing and reopening the report action shows the same confirmation, with no
+    // second call to the API and no second entry.
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    await userEvent.click(screen.getByRole("button", { name: "Report" }));
+
+    expect(screen.getByText(/One report per person is enough/)).toBeInTheDocument();
+    expect(api.POST).toHaveBeenCalledTimes(1);
+  });
+
+  it("[AC-045] shows an error when sending the report fails", async () => {
+    vi.mocked(api.POST).mockResolvedValueOnce(apiError({}, 500));
+
+    renderScreen();
+    await userEvent.click(screen.getByRole("button", { name: "Report" }));
+    await userEvent.click(screen.getByRole("button", { name: "Send report" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Something went wrong sending your report. Try again.",
+    );
+  });
+});

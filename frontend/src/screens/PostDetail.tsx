@@ -94,11 +94,11 @@ const ACCOUNTS = {
 };
 
 const REPORT_REASONS = [
-  { value: "spam", label: "Spam or a scam" },
-  { value: "harassment", label: "Harassment of a member" },
-  { value: "hate", label: "Hate speech" },
-  { value: "sexual", label: "Sexual content" },
-  { value: "other", label: "Something else" },
+  "Spam or a scam",
+  "Harassment of a member",
+  "Hate speech",
+  "Sexual content",
+  "Something else",
 ];
 
 const LIMIT = 500;
@@ -148,7 +148,26 @@ export default function Screen() {
 
   const [reportOpen, setReportOpen] = React.useState(false);
   const [reported, setReported] = React.useState(false);
+  const [reportError, setReportError] = React.useState("");
   const [gate, setGate] = React.useState("");
+
+  // AC-045: record the report, with its optional reason, and confirm it was submitted.
+  // AC-046: a report already on file for this post is not duplicated in the queue; the
+  // server returns the same report, and `reported` keeps this member from resending it.
+  async function submitReport(values) {
+    const reason = [values.reason, values.detail].filter(Boolean).join(": ") || null;
+    const { data, error } = await api.POST("/posts/{post_id}/report", {
+      params: { path: { post_id: POST.id } },
+      body: { reason },
+    });
+    if (error || !data) {
+      setReportError("Something went wrong sending your report. Try again.");
+      return;
+    }
+    setReportError("");
+    setReported(true);
+    setStatus("Report sent to the moderation queue.");
+  }
 
   const boxRef = React.useRef(null);
   const me = ACCOUNTS[viewer];
@@ -747,7 +766,6 @@ export default function Screen() {
                         key: "reason",
                         label: "Reason",
                         type: "select",
-                        required: true,
                         options: REPORT_REASONS,
                       },
                       {
@@ -758,12 +776,18 @@ export default function Screen() {
                       },
                     ]}
                     submitLabel="Send report"
-                    successMessage="Report sent. A moderator will review it."
-                    onSubmit={() => {
-                      setReported(true);
-                      setStatus("Report sent to the moderation queue.");
-                    }}
+                    onSubmit={submitReport}
                   />
+                  {reportError ? (
+                    <p
+                      role="alert"
+                      className="mt-2 flex items-center gap-2 text-sm"
+                      style={{ color: brand.primaryColor }}
+                    >
+                      <AlertCircle size={14} aria-hidden="true" />
+                      {reportError}
+                    </p>
+                  ) : null}
                 </div>
               )
             ) : null}

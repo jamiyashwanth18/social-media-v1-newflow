@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from app.auth import current_user, current_user_optional
 from app.database import get_db
 from app.errors import NOT_POST_OWNER, NOT_SIGNED_IN, POST_NOT_FOUND
-from app.models import Like, Post, Reply, User
+from app.models import Like, Post, Reply, Report, User
 from app.schemas import (
     LikeResponse,
     PostCreateRequest,
@@ -29,6 +29,8 @@ from app.schemas import (
     RepliesResponse,
     ReplyCreateRequest,
     ReplyResponse,
+    ReportCreateRequest,
+    ReportResponse,
 )
 
 router = APIRouter(prefix="/posts", tags=["Posts"])
@@ -287,3 +289,49 @@ def list_replies(
         for reply, author in rows[:REPLIES_PAGE_SIZE]
     ]
     return RepliesResponse(items=items, page=page, has_more=has_more)
+
+
+@router.post(
+    "/{post_id}/report",
+    status_code=201,
+    responses={
+        NOT_SIGNED_IN.status_code: {"description": NOT_SIGNED_IN.detail},
+        POST_NOT_FOUND.status_code: {"description": POST_NOT_FOUND.detail},
+    },
+)
+def report_post(
+    post_id: Annotated[str, Path()],
+    body: ReportCreateRequest,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> ReportResponse:
+    """AC-045: record a report of the post, with an optional reason, adding it to the
+    moderation queue. AC-046: reporting the same post again does not duplicate it in the
+    queue; the existing report is returned instead.
+    """
+    _find_post(db, post_id)
+    existing = db.scalars(
+        select(Report).where(Report.post_id == post_id, Report.reporter_id == user.id)
+    ).first()
+    if existing is not None:
+        return ReportResponse(
+            id=existing.id,
+            post_id=existing.post_id,
+            reason=existing.reason,
+            created_at=existing.created_at,
+        )
+    report = Report(
+        id=str(uuid4()),
+        post_id=post_id,
+        reporter_id=user.id,
+        reason=body.reason,
+        created_at=datetime.now(UTC),
+    )
+    db.add(report)
+    db.commit()
+    return ReportResponse(
+        id=report.id,
+        post_id=report.post_id,
+        reason=report.reason,
+        created_at=report.created_at,
+    )

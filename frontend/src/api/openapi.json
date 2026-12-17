@@ -877,6 +877,70 @@
         }
       }
     },
+    "/posts/{post_id}/report": {
+      "post": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Report Post",
+        "description": "AC-045: record a report of the post, with an optional reason, adding it to the\nmoderation queue. AC-046: reporting the same post again does not duplicate it in the\nqueue; the existing report is returned instead.",
+        "operationId": "report_post_posts__post_id__report_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "404": {
+            "description": "No post exists with this id."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/feed/home": {
       "get": {
         "tags": [
@@ -1576,6 +1640,61 @@
         ],
         "title": "ReplyResponse",
         "description": "201 body of `POST /posts/{id}/replies` (AC-038), and one entry in the 200 body of\n`GET /posts/{id}/replies` (AC-038, US-010): a reply with its text, its author's\nusername and the time it was created."
+      },
+      "ReportCreateRequest": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "title": "ReportCreateRequest",
+        "description": "Body of `POST /posts/{id}/report` (AC-045): an optional reason the reporter gives\nfor flagging the post. Omitted entirely, the report is still recorded (TC-096)."
+      },
+      "ReportResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "postId": {
+            "type": "string",
+            "title": "Postid"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "postId",
+          "reason",
+          "createdAt"
+        ],
+        "title": "ReportResponse",
+        "description": "201 body of `POST /posts/{id}/report` (AC-045): confirms the report was recorded.\nReporting the same post again does not create a second entry in the moderation\nqueue (AC-046); the same report is returned instead of a duplicate."
       },
       "ValidationError": {
         "properties": {

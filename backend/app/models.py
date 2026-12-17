@@ -90,6 +90,22 @@ class Follow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class Report(Base):
+    """US-019: one row per "reporter reports post" (AC-045). A unique constraint on the
+    pair keeps a repeated report from the same member creating a duplicate entry in the
+    moderation queue (AC-046).
+    """
+
+    __tablename__ = "reports"
+    __table_args__ = (UniqueConstraint("reporter_id", "post_id", name="uq_reports_pair"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
+    post_id: Mapped[str] = mapped_column(String(36), ForeignKey("posts.id"), nullable=False)
+    reporter_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class Like(Base):
     """US-015: one row per "user likes post" relationship (AC-035, AC-037). A unique
     constraint on the pair keeps a repeated like from this same user from creating a

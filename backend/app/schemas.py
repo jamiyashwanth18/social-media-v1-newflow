@@ -245,6 +245,26 @@ class LikeResponse(ApiModel):
     liked_by_viewer: bool
 
 
+class ReportCreateRequest(ApiModel):
+    """Body of `POST /posts/{id}/report` (AC-045): an optional reason the reporter gives
+    for flagging the post. Omitted entirely, the report is still recorded (TC-096).
+    """
+
+    reason: str | None = None
+
+
+class ReportResponse(ApiModel):
+    """201 body of `POST /posts/{id}/report` (AC-045): confirms the report was recorded.
+    Reporting the same post again does not create a second entry in the moderation
+    queue (AC-046); the same report is returned instead of a duplicate.
+    """
+
+    id: str
+    post_id: str
+    reason: str | None
+    created_at: datetime
+
+
 class FollowResponse(ApiModel):
     """201 body of `POST /users/{id}/follow` (AC-026): confirms who is now followed.
     The follower and following counts themselves are read back from `GET

@@ -324,6 +324,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/posts/{post_id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report Post
+         * @description AC-045: record a report of the post, with an optional reason, adding it to the
+         *     moderation queue. AC-046: reporting the same post again does not duplicate it in the
+         *     queue; the existing report is returned instead.
+         */
+        post: operations["report_post_posts__post_id__report_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/feed/home": {
         parameters: {
             query?: never;
@@ -715,6 +737,34 @@ export interface components {
              * Format: date-time
              */
             publishedAt: string;
+        };
+        /**
+         * ReportCreateRequest
+         * @description Body of `POST /posts/{id}/report` (AC-045): an optional reason the reporter gives
+         *     for flagging the post. Omitted entirely, the report is still recorded (TC-096).
+         */
+        ReportCreateRequest: {
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
+         * ReportResponse
+         * @description 201 body of `POST /posts/{id}/report` (AC-045): confirms the report was recorded.
+         *     Reporting the same post again does not create a second entry in the moderation
+         *     queue (AC-046); the same report is returned instead of a duplicate.
+         */
+        ReportResponse: {
+            /** Id */
+            id: string;
+            /** Postid */
+            postId: string;
+            /** Reason */
+            reason: string | null;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -1463,6 +1513,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReplyResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No post exists with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_post_posts__post_id__report_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportResponse"];
                 };
             };
             /** @description Sign in first. */
