@@ -7,16 +7,23 @@
 |---|---|---|---|---|
 | DELETE | /account | delete_account | `backend/app/routers/account.py:54` | — |
 | PATCH | /account/profile | update_profile | `backend/app/routers/account.py:20` | — |
-| POST | /auth/login | login | `backend/app/auth.py:164` | AC-004: sign in with a correct email and password. AC-005/NFR-005: a wrong email, |
+| POST | /auth/login | login | `backend/app/auth.py:179` | AC-004: sign in with a correct email and password. AC-005/NFR-005: a wrong email, |
 | POST | /auth/logout | logout | `backend/app/routers/session.py:21` | — |
-| GET | /auth/me | me | `backend/app/auth.py:180` | — |
+| GET | /auth/me | me | `backend/app/auth.py:195` | — |
 | POST | /auth/register | register | `backend/app/routers/auth.py:34` | — |
+| GET | /feed/explore | get_explore_feed | `backend/app/routers/feed.py:50` | — |
 | GET | /feed/home | get_home_feed | `backend/app/routers/feed.py:21` | — |
-| GET | /health | health | `backend/app/main.py:99` | Liveness probe, and the only route here that is not a stub. |
-| POST | /posts | create_post | `backend/app/routers/posts.py:32` | — |
-| DELETE | /posts/{post_id} | delete_post | `backend/app/routers/posts.py:118` | — |
-| GET | /posts/{post_id} | get_post | `backend/app/routers/posts.py:61` | — |
-| PATCH | /posts/{post_id} | update_post | `backend/app/routers/posts.py:85` | — |
+| GET | /health | health | `backend/app/main.py:101` | Liveness probe, and the only route here that is not a stub. |
+| POST | /posts | create_post | `backend/app/routers/posts.py:43` | — |
+| DELETE | /posts/{post_id} | delete_post | `backend/app/routers/posts.py:143` | — |
+| GET | /posts/{post_id} | get_post | `backend/app/routers/posts.py:84` | — |
+| PATCH | /posts/{post_id} | update_post | `backend/app/routers/posts.py:110` | — |
+| DELETE | /posts/{post_id}/like | unlike_post | `backend/app/routers/posts.py:198` | — |
+| POST | /posts/{post_id}/like | like_post | `backend/app/routers/posts.py:169` | — |
+| GET | /posts/{post_id}/replies | list_replies | `backend/app/routers/posts.py:260` | — |
+| POST | /posts/{post_id}/replies | create_reply | `backend/app/routers/posts.py:222` | — |
+| POST | /posts/{post_id}/report | report_post | `backend/app/routers/posts.py:294` | — |
+| DELETE | /replies/{reply_id} | delete_reply | `backend/app/routers/replies.py:20` | — |
 | DELETE | /users/{id}/follow | unfollow_user | `backend/app/routers/users.py:144` | — |
 | POST | /users/{id}/follow | follow_user | `backend/app/routers/users.py:104` | — |
 | GET | /users/{username} | get_profile | `backend/app/routers/users.py:53` | — |
@@ -29,7 +36,6 @@
 - DELETE /posts/{id}
 - DELETE /posts/{id}/like
 - DELETE /replies/{id}
-- GET /feed/explore
 - GET /moderation/reports
 - GET /notifications
 - GET /posts/{id}
@@ -45,10 +51,16 @@
 **Code only:**
 
 - DELETE /posts/{post_id}
+- DELETE /posts/{post_id}/like
+- DELETE /replies/{reply_id}
 - GET /posts/{post_id}
+- GET /posts/{post_id}/replies
 - PATCH /posts/{post_id}
+- POST /posts/{post_id}/like
+- POST /posts/{post_id}/replies
+- POST /posts/{post_id}/report
 <!-- sdlc:auto:end drift -->
 
 <!-- sdlc:auto:start source -->
-Generated from commit `3a20d37`
+Generated from commit `ca61c6a`
 <!-- sdlc:auto:end source -->
