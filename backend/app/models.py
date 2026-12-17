@@ -106,6 +106,25 @@ class Report(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class Notification(Base):
+    """US-018: one row per activity involving a member (AC-042, AC-043): another
+    member followed them, liked one of their posts, or replied to it. `type` is
+    `"follow"`, `"like"` or `"reply"`. `post_id` names the relevant post for a like
+    or reply notification and is `null` for a follow notification, which has no post.
+    `is_read` reflects AC-044: it becomes `true` once the recipient has marked it read.
+    """
+
+    __tablename__ = "notifications"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
+    recipient_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    actor_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    type: Mapped[str] = mapped_column(String(20), nullable=False)
+    post_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("posts.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    is_read: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+
 class Like(Base):
     """US-015: one row per "user likes post" relationship (AC-035, AC-037). A unique
     constraint on the pair keeps a repeated like from this same user from creating a

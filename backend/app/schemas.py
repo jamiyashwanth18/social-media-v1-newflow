@@ -265,6 +265,47 @@ class ReportResponse(ApiModel):
     created_at: datetime
 
 
+class NotificationResponse(ApiModel):
+    """One entry in the 200 body of `GET /notifications` (AC-042, AC-043): an activity
+    involving the caller. `type` is `"follow"`, `"like"` or `"reply"`. `post_id` names
+    the relevant post for a like or reply notification (AC-043) and is `null` for a
+    follow notification (AC-042), which has no post. `is_read` reflects AC-044: it
+    becomes `true` once the notification has been marked read.
+    """
+
+    id: str
+    type: str
+    actor_username: str
+    post_id: str | None
+    created_at: datetime
+    is_read: bool
+
+
+class NotificationsResponse(ApiModel):
+    """200 body of `GET /notifications` (AC-042, AC-043, AC-044): the caller's
+    notifications, newest first, one page at a time, with the current unread count.
+    """
+
+    items: list[NotificationResponse]
+    unread_count: int
+    page: int
+    has_more: bool
+
+
+class NotificationsMarkReadRequest(ApiModel):
+    """Body of `POST /notifications/read` (AC-044): the ids of the notifications to
+    mark read."""
+
+    ids: list[str]
+
+
+class NotificationsMarkReadResponse(ApiModel):
+    """200 body of `POST /notifications/read` (AC-044): the caller's unread count
+    after the given notifications were marked read."""
+
+    unread_count: int
+
+
 class FollowResponse(ApiModel):
     """201 body of `POST /users/{id}/follow` (AC-026): confirms who is now followed.
     The follower and following counts themselves are read back from `GET

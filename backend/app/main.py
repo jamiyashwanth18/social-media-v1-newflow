@@ -20,6 +20,7 @@ from app.database import DATABASE_URL, engine
 from app.routers import account as account_router
 from app.routers import auth as auth_router
 from app.routers import feed as feed_router
+from app.routers import notifications as notifications_router
 from app.routers import posts as posts_router
 from app.routers import replies as replies_router
 from app.routers import session as session_router
@@ -96,6 +97,7 @@ app.include_router(account_router.router)
 app.include_router(posts_router.router)
 app.include_router(replies_router.router)
 app.include_router(feed_router.router)
+app.include_router(notifications_router.router)
 
 
 @app.get("/health")

@@ -1089,6 +1089,109 @@
         }
       }
     },
+    "/notifications": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "List Notifications",
+        "description": "AC-042: the caller sees a notification that another member started following\nthem. AC-043: the caller sees a notification identifying the member, the action\n(like or reply) and the relevant post. AC-044: each notification's `isRead` and\nthe `unreadCount` reflect whether it has been marked read.",
+        "operationId": "list_notifications_notifications_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/notifications/read": {
+      "post": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Mark Notifications Read",
+        "description": "AC-044: mark the given notifications as read and return the caller's updated\nunread count. An id that does not belong to the caller, or does not exist, is\nsilently ignored rather than failing the whole request.",
+        "operationId": "mark_notifications_read_notifications_read_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationsMarkReadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationsMarkReadResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -1340,6 +1443,116 @@
         ],
         "title": "MemberRead",
         "description": "A member's public profile: the shape `/auth/register` and `/auth/me` return.\n\nNever carries the password or its hash (NFR-001): nothing here can leak it."
+      },
+      "NotificationResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "actorUsername": {
+            "type": "string",
+            "title": "Actorusername"
+          },
+          "postId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "isRead": {
+            "type": "boolean",
+            "title": "Isread"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "actorUsername",
+          "postId",
+          "createdAt",
+          "isRead"
+        ],
+        "title": "NotificationResponse",
+        "description": "One entry in the 200 body of `GET /notifications` (AC-042, AC-043): an activity\ninvolving the caller. `type` is `\"follow\"`, `\"like\"` or `\"reply\"`. `post_id` names\nthe relevant post for a like or reply notification (AC-043) and is `null` for a\nfollow notification (AC-042), which has no post. `is_read` reflects AC-044: it\nbecomes `true` once the notification has been marked read."
+      },
+      "NotificationsMarkReadRequest": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "title": "NotificationsMarkReadRequest",
+        "description": "Body of `POST /notifications/read` (AC-044): the ids of the notifications to\nmark read."
+      },
+      "NotificationsMarkReadResponse": {
+        "properties": {
+          "unreadCount": {
+            "type": "integer",
+            "title": "Unreadcount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "unreadCount"
+        ],
+        "title": "NotificationsMarkReadResponse",
+        "description": "200 body of `POST /notifications/read` (AC-044): the caller's unread count\nafter the given notifications were marked read."
+      },
+      "NotificationsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "unreadCount": {
+            "type": "integer",
+            "title": "Unreadcount"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "hasMore": {
+            "type": "boolean",
+            "title": "Hasmore"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "unreadCount",
+          "page",
+          "hasMore"
+        ],
+        "title": "NotificationsResponse",
+        "description": "200 body of `GET /notifications` (AC-042, AC-043, AC-044): the caller's\nnotifications, newest first, one page at a time, with the current unread count."
       },
       "PostCreateRequest": {
         "properties": {
