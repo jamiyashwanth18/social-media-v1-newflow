@@ -70,3 +70,9 @@ NOT_POST_OWNER = HTTPException(
     status.HTTP_403_FORBIDDEN,
     "You can only delete your own posts.",
 )
+
+# AC-010: DELETE /account sent without confirming the deletion (confirm is not true).
+DELETION_NOT_CONFIRMED = HTTPException(
+    status.HTTP_400_BAD_REQUEST,
+    "Confirm the deletion before it can proceed.",
+)

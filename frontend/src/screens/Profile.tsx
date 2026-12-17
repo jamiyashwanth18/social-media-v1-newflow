@@ -4,7 +4,8 @@ import { useParams } from "react-router-dom";
 import { Avatar, Button, Empty, Input, Label, Textarea } from "@/lib/ui";
 import { brand } from "@/lib/brand";
 import { api } from "@/api/client";
-import { getSessionToken } from "@/lib/api";
+import { clearSessionToken, getSessionToken } from "@/lib/api";
+import { useNavigate } from "@/lib/navigate";
 import type { components } from "@/api/schema";
 
 type ProfileResponse = components["schemas"]["ProfileResponse"];
@@ -29,6 +30,7 @@ function formatPostDate(iso: string): string {
 export default function Screen() {
   const { username: routeUsername } = useParams<{ username: string }>();
   const isOwnProfile = !routeUsername;
+  const navigate = useNavigate();
 
   const [username, setUsername] = React.useState<string | undefined>(routeUsername);
 
@@ -62,6 +64,12 @@ export default function Screen() {
   const [confirmDeleteId, setConfirmDeleteId] = React.useState<string | null>(null);
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
   const [deleteError, setDeleteError] = React.useState("");
+
+  // US-003: a signed-in member permanently deletes their own account and data.
+  // AC-010: deletion asks for confirmation first; cancelling leaves everything unchanged.
+  const [confirmingDelete, setConfirmingDelete] = React.useState(false);
+  const [deletingAccount, setDeletingAccount] = React.useState(false);
+  const [accountDeleteError, setAccountDeleteError] = React.useState("");
 
   const loadProfile = React.useCallback(async (name: string) => {
     setProfileLoading(true);
@@ -245,6 +253,26 @@ export default function Screen() {
     setConfirmDeleteId(null);
   }
 
+  // AC-008: confirming deletion calls the endpoint, ends the member's session and sends
+  // them back to sign in. AC-010: cancelling only closes the confirmation step.
+  async function handleConfirmDeleteAccount() {
+    setDeletingAccount(true);
+    setAccountDeleteError("");
+    const { error } = await api.DELETE("/account", { body: { confirm: true } });
+    setDeletingAccount(false);
+    if (error) {
+      setAccountDeleteError("Something went wrong. Try again.");
+      return;
+    }
+    clearSessionToken();
+    navigate("sign-in");
+  }
+
+  function handleCancelDeleteAccount() {
+    setConfirmingDelete(false);
+    setAccountDeleteError("");
+  }
+
   const panel = {
     backgroundColor: SURFACE,
     border: "1px solid " + HAIR,
@@ -307,6 +335,49 @@ export default function Screen() {
             <p role="alert" className="mt-2 text-sm">
               {followError}
             </p>
+          ) : null}
+
+          {isOwnProfile && !editing ? (
+            <div className="mt-3">
+              {!confirmingDelete ? (
+                <Button
+                  variant="secondary"
+                  data-testid="delete-account-btn"
+                  onClick={() => setConfirmingDelete(true)}
+                >
+                  Delete account
+                </Button>
+              ) : (
+                <div className="p-6" style={panel}>
+                  <p className="text-base leading-relaxed">
+                    This permanently deletes your account, profile, posts, replies, likes and follow
+                    relationships, and ends your sessions. This cannot be undone.
+                  </p>
+                  {accountDeleteError ? (
+                    <p role="alert" data-testid="delete-account-error" className="mt-3 text-sm">
+                      {accountDeleteError}
+                    </p>
+                  ) : null}
+                  <div className="mt-4 flex gap-2">
+                    <Button
+                      data-testid="confirm-delete-btn"
+                      disabled={deletingAccount}
+                      onClick={() => void handleConfirmDeleteAccount()}
+                    >
+                      {deletingAccount ? "Deleting…" : "Delete my account"}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      data-testid="cancel-delete-btn"
+                      disabled={deletingAccount}
+                      onClick={handleCancelDeleteAccount}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
           ) : null}
 
           {isOwnProfile && editing ? (

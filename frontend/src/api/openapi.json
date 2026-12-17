@@ -392,6 +392,52 @@
         ]
       }
     },
+    "/account": {
+      "delete": {
+        "tags": [
+          "Account"
+        ],
+        "summary": "Delete Account",
+        "description": "AC-008/AC-009/NFR-007: permanently delete the caller's account, profile, posts,\nreplies, likes and follow relationships (removed or anonymised), and end all of\ntheir active sessions (NFR-004), so signing in with the old credentials fails\nafterwards.\n\nAC-010: `confirm=false` (or omitted) is rejected (400) and nothing changes.",
+        "operationId": "delete_account_account_delete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountDeleteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "400": {
+            "description": "Confirm the deletion before it can proceed."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/posts": {
       "post": {
         "tags": [
@@ -562,6 +608,18 @@
   },
   "components": {
     "schemas": {
+      "AccountDeleteRequest": {
+        "properties": {
+          "confirm": {
+            "type": "boolean",
+            "title": "Confirm",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "AccountDeleteRequest",
+        "description": "Body of `DELETE /account` (AC-008, AC-010): the caller must explicitly confirm\nthe deletion. `confirm=false` (or omitted) leaves the account and data unchanged\n(AC-010); only `confirm=true` deletes it."
+      },
       "CurrentUser": {
         "properties": {
           "id": {

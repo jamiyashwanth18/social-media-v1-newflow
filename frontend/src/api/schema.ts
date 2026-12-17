@@ -185,6 +185,31 @@ export interface paths {
         patch: operations["update_profile_account_profile_patch"];
         trace?: never;
     };
+    "/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Account
+         * @description AC-008/AC-009/NFR-007: permanently delete the caller's account, profile, posts,
+         *     replies, likes and follow relationships (removed or anonymised), and end all of
+         *     their active sessions (NFR-004), so signing in with the old credentials fails
+         *     afterwards.
+         *
+         *     AC-010: `confirm=false` (or omitted) is rejected (400) and nothing changes.
+         */
+        delete: operations["delete_account_account_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/posts": {
         parameters: {
             query?: never;
@@ -258,6 +283,19 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AccountDeleteRequest
+         * @description Body of `DELETE /account` (AC-008, AC-010): the caller must explicitly confirm
+         *     the deletion. `confirm=false` (or omitted) leaves the account and data unchanged
+         *     (AC-010); only `confirm=true` deletes it.
+         */
+        AccountDeleteRequest: {
+            /**
+             * Confirm
+             * @default false
+             */
+            confirm: boolean;
+        };
         /**
          * CurrentUser
          * @description The signed-in member: what GET /auth/me returns, and the `user` of a login
@@ -821,6 +859,51 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    delete_account_account_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountDeleteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Confirm the deletion before it can proceed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

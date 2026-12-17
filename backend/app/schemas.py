@@ -153,6 +153,14 @@ class ProfilePostsResponse(ApiModel):
     has_more: bool
 
 
+class AccountDeleteRequest(ApiModel):
+    """Body of `DELETE /account` (AC-008, AC-010): the caller must explicitly confirm
+    the deletion. `confirm=false` (or omitted) leaves the account and data unchanged
+    (AC-010); only `confirm=true` deletes it."""
+
+    confirm: bool = False
+
+
 class FollowResponse(ApiModel):
     """201 body of `POST /users/{id}/follow` (AC-026): confirms who is now followed.
     The follower and following counts themselves are read back from `GET

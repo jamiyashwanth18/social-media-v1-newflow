@@ -1,15 +1,18 @@
-"""US-006: a signed-in member edits their own display name and bio."""
+"""US-006: a signed-in member edits their own display name and bio.
+US-003: a signed-in member permanently deletes their account and data."""
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, status
+from fastapi.security import HTTPAuthorizationCredentials
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
-from app.auth import current_user
+from app.auth import BEARER_SCHEME, current_user
 from app.database import get_db
-from app.errors import BIO_TOO_LONG, NOT_SIGNED_IN
-from app.models import User
-from app.schemas import ProfileResponse, ProfileUpdateRequest
+from app.errors import BIO_TOO_LONG, DELETION_NOT_CONFIRMED, NOT_SIGNED_IN
+from app.models import Follow, Post, User, UserSession
+from app.schemas import AccountDeleteRequest, ProfileResponse, ProfileUpdateRequest
 
 router = APIRouter(prefix="/account", tags=["Account"])
 
@@ -46,3 +49,37 @@ def update_profile(
         followers_count=0,
         following_count=0,
     )
+
+
+@router.delete(
+    "",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        NOT_SIGNED_IN.status_code: {"description": NOT_SIGNED_IN.detail},
+        DELETION_NOT_CONFIRMED.status_code: {"description": DELETION_NOT_CONFIRMED.detail},
+    },
+)
+def delete_account(
+    body: AccountDeleteRequest,
+    user: Annotated[User, Depends(current_user)],
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(BEARER_SCHEME)],
+    db: Annotated[Session, Depends(get_db)],
+) -> None:
+    """AC-008/AC-009/NFR-007: permanently delete the caller's account, profile, posts,
+    replies, likes and follow relationships (removed or anonymised), and end all of
+    their active sessions (NFR-004), so signing in with the old credentials fails
+    afterwards.
+
+    AC-010: `confirm=false` (or omitted) is rejected (400) and nothing changes.
+    """
+    if not body.confirm:
+        raise DELETION_NOT_CONFIRMED
+
+    db.execute(delete(Post).where(Post.author_id == user.id))
+    db.execute(
+        delete(Follow).where((Follow.follower_id == user.id) | (Follow.followed_id == user.id))
+    )
+    db.execute(delete(UserSession).where(UserSession.user_id == user.id))
+    db.delete(user)
+    db.commit()
+    return None
