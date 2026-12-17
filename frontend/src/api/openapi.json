@@ -111,6 +111,109 @@
         }
       }
     },
+    "/users/{username}": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Get Profile",
+        "description": "AC-011: the member's username, display name, bio and follow counts. AC-012: no\nsign-in required.\n\nUS-005 owns the `follows` table; until it exists, the counts this story does not\nshow are reported as zero.",
+        "operationId": "get_profile_users__username__get",
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Username"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No member exists with this username."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/{username}/posts": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Get Profile Posts",
+        "description": "AC-011: the member's posts, newest first, one page at a time. AC-012: no sign-in\nrequired.",
+        "operationId": "get_profile_posts_users__username__posts_get",
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Username"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfilePostsResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No member exists with this username."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -249,6 +352,92 @@
         ],
         "title": "MemberRead",
         "description": "A member's public profile: the shape `/auth/register` and `/auth/me` return.\n\nNever carries the password or its hash (NFR-001): nothing here can leak it."
+      },
+      "PostSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Publishedat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "text",
+          "publishedAt"
+        ],
+        "title": "PostSummary",
+        "description": "One post in a member's public post list (AC-011): just enough to show it in a feed."
+      },
+      "ProfilePostsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PostSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "hasMore": {
+            "type": "boolean",
+            "title": "Hasmore"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "hasMore"
+        ],
+        "title": "ProfilePostsResponse",
+        "description": "200 body of `GET /users/{username}/posts` (AC-011, AC-012): a public member's posts,\nnewest first, one page at a time."
+      },
+      "ProfileResponse": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "displayName": {
+            "type": "string",
+            "title": "Displayname"
+          },
+          "bio": {
+            "type": "string",
+            "title": "Bio"
+          },
+          "followersCount": {
+            "type": "integer",
+            "title": "Followerscount"
+          },
+          "followingCount": {
+            "type": "integer",
+            "title": "Followingcount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "username",
+          "displayName",
+          "bio",
+          "followersCount",
+          "followingCount"
+        ],
+        "title": "ProfileResponse",
+        "description": "200 body of `GET /users/{username}` (AC-011, AC-012): the public profile anyone,\nsigned in or not, can see. Carries the follower/following counts `GET\n/users/{username}` also serves for US-005, even though this story does not show them."
       },
       "RegisterRequest": {
         "properties": {

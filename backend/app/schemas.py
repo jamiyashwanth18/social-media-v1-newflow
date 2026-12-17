@@ -5,6 +5,7 @@ generated route returns until it has been implemented. Every model is an ApiMode
 so its JSON uses camelCase names (app/api_model.py).
 """
 
+from datetime import datetime
 from typing import Annotated
 
 from pydantic import EmailStr, Field
@@ -57,3 +58,34 @@ class RegisterResponse(ApiModel):
 
     user: MemberRead
     token: str
+
+
+class ProfileResponse(ApiModel):
+    """200 body of `GET /users/{username}` (AC-011, AC-012): the public profile anyone,
+    signed in or not, can see. Carries the follower/following counts `GET
+    /users/{username}` also serves for US-005, even though this story does not show them.
+    """
+
+    username: str
+    display_name: str
+    bio: str
+    followers_count: int
+    following_count: int
+
+
+class PostSummary(ApiModel):
+    """One post in a member's public post list (AC-011): just enough to show it in a feed."""
+
+    id: str
+    text: str
+    published_at: datetime
+
+
+class ProfilePostsResponse(ApiModel):
+    """200 body of `GET /users/{username}/posts` (AC-011, AC-012): a public member's posts,
+    newest first, one page at a time.
+    """
+
+    items: list[PostSummary]
+    page: int
+    has_more: bool

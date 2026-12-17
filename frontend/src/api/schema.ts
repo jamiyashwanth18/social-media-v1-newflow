@@ -60,6 +60,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/users/{username}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Profile
+         * @description AC-011: the member's username, display name, bio and follow counts. AC-012: no
+         *     sign-in required.
+         *
+         *     US-005 owns the `follows` table; until it exists, the counts this story does not
+         *     show are reported as zero.
+         */
+        get: operations["get_profile_users__username__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{username}/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Profile Posts
+         * @description AC-011: the member's posts, newest first, one page at a time. AC-012: no sign-in
+         *     required.
+         */
+        get: operations["get_profile_posts_users__username__posts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -132,6 +177,52 @@ export interface components {
             displayName: string;
             /** Bio */
             bio: string;
+        };
+        /**
+         * PostSummary
+         * @description One post in a member's public post list (AC-011): just enough to show it in a feed.
+         */
+        PostSummary: {
+            /** Id */
+            id: string;
+            /** Text */
+            text: string;
+            /**
+             * Publishedat
+             * Format: date-time
+             */
+            publishedAt: string;
+        };
+        /**
+         * ProfilePostsResponse
+         * @description 200 body of `GET /users/{username}/posts` (AC-011, AC-012): a public member's posts,
+         *     newest first, one page at a time.
+         */
+        ProfilePostsResponse: {
+            /** Items */
+            items: components["schemas"]["PostSummary"][];
+            /** Page */
+            page: number;
+            /** Hasmore */
+            hasMore: boolean;
+        };
+        /**
+         * ProfileResponse
+         * @description 200 body of `GET /users/{username}` (AC-011, AC-012): the public profile anyone,
+         *     signed in or not, can see. Carries the follower/following counts `GET
+         *     /users/{username}` also serves for US-005, even though this story does not show them.
+         */
+        ProfileResponse: {
+            /** Username */
+            username: string;
+            /** Displayname */
+            displayName: string;
+            /** Bio */
+            bio: string;
+            /** Followerscount */
+            followersCount: number;
+            /** Followingcount */
+            followingCount: number;
         };
         /**
          * RegisterRequest
@@ -269,6 +360,84 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    get_profile_users__username__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileResponse"];
+                };
+            };
+            /** @description No member exists with this username. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_profile_posts_users__username__posts_get: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path: {
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfilePostsResponse"];
+                };
+            };
+            /** @description No member exists with this username. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

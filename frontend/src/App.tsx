@@ -63,6 +63,7 @@ export default function App() {
       <Route element={<Shell />}>
         <Route path="/feed" element={<Feed />} />
         <Route path="/profile" element={<Profile />} />
+        <Route path="/profile/:username" element={<Profile />} />
         <Route path="/post-detail" element={<PostDetail />} />
         <Route path="/notifications" element={<Notifications />} />
         <Route path="/moderation-queue" element={<ModerationQueue />} />

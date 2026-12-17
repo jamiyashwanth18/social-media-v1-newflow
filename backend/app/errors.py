@@ -25,3 +25,10 @@ NOT_SIGNED_IN = HTTPException(
     "Sign in first.",
     headers={"WWW-Authenticate": "Bearer"},
 )
+
+# AC-011: GET /users/{username} or GET /users/{username}/posts for a username no
+# account has.
+USER_NOT_FOUND = HTTPException(
+    status.HTTP_404_NOT_FOUND,
+    "No member exists with this username.",
+)
