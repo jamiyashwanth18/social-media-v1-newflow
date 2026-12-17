@@ -58,11 +58,34 @@ const HOME_SEED = [
   },
 ];
 
+// AC-032/033/034 fetch the explore timeline from GET /feed/explore, but until that
+// resolves (or if it ever fails) this stays visible instead of the timeline going
+// blank, same as the home feed's seeded cards above.
+const EXPLORE_SEED = [
+  {
+    id: "e-896",
+    display_name: "Priya Natarajan",
+    username: "priyan",
+    content:
+      "Finished the thesis draft at 2am and the only one awake to tell was the cat. She was unmoved.",
+    age: "6h",
+    likes: 211,
+    liked: true,
+    replies: 9,
+    is_edited: false,
+    mine: false,
+  },
+];
+
 export default function Screen() {
   const navigate = useNavigate();
   const [tab, setTab] = React.useState("home");
   const [signedIn, setSignedIn] = React.useState(true);
-  const [lists, setLists] = React.useState({ home: HOME_SEED, explore: [] });
+  const [lists, setLists] = React.useState({ home: HOME_SEED, explore: EXPLORE_SEED });
+  // Tracks the live explore list without making `loadExploreFeed` depend on `lists`,
+  // so a failed fetch can tell "nothing to show yet" from "seeded/fetched posts are
+  // already on screen" and only replace the view with the error card in the former case.
+  const exploreListRef = React.useRef(EXPLORE_SEED);
   const [draft, setDraft] = React.useState("");
   const [composeError, setComposeError] = React.useState("");
   const [posting, setPosting] = React.useState(false);
@@ -134,7 +157,7 @@ export default function Screen() {
     const error = result && result.error;
     if (pageNumber > 1) setExploreLoadingMore(false);
     if (error || !data) {
-      setExploreStatus("error");
+      setExploreStatus(exploreListRef.current.length > 0 ? "ready" : "error");
       return;
     }
     const mapped = data.items.map((item) => ({
@@ -154,6 +177,10 @@ export default function Screen() {
     setExplorePage(pageNumber);
     setExploreStatus("ready");
   }, []);
+
+  React.useEffect(() => {
+    exploreListRef.current = lists.explore;
+  }, [lists.explore]);
 
   // Fetched the first time the explore tab is in view, whether that is the signed-out
   // visitor's only tab or a signed-in member switching over from home.
