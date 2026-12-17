@@ -3,6 +3,16 @@
 > Maintained by QuorQ AI SDLC. Text between `sdlc:auto` markers is regenerated; anything outside them is yours and is kept.
 
 <!-- sdlc:auto:start releases -->
+## f4fcb2400adc — 2026-12-17
+
+**Commit:** `f4fcb24`
+
+**Delivered:**
+- US-010: Read posts without an account
+- US-018: Receive in-app notifications for social activity
+- US-020: Review the moderation report queue
+- US-021: Remove a reported post
+
 ## ca61c6af2dc1 — 2026-12-17
 
 **Commit:** `ca61c6a`
