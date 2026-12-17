@@ -317,7 +317,9 @@ class FollowResponse(ApiModel):
 
 class ModerationReportItem(ApiModel):
     """One entry in the moderation queue (AC-047): the reported post's content, who
-    reported it, and the reason they gave, if any.
+    reported it, and the reason they gave, if any. `is_resolved` is `true` once the
+    reported post has been removed (AC-049), so a resolved report can be told apart
+    from one still open.
     """
 
     id: str
@@ -326,6 +328,7 @@ class ModerationReportItem(ApiModel):
     reporter_username: str
     reason: str | None
     created_at: datetime
+    is_resolved: bool = False
 
 
 class ModerationReportsResponse(ApiModel):
@@ -336,3 +339,14 @@ class ModerationReportsResponse(ApiModel):
     items: list[ModerationReportItem]
     page: int
     has_more: bool
+
+
+class ModerationRemovePostResponse(ApiModel):
+    """200 body of `POST /moderation/posts/{id}/remove` (AC-049): confirms the post was
+    removed and its report resolved. Open only to an admin or moderator (NFR-006).
+    """
+
+    post_id: str
+    removed_at: datetime
+    report_id: str | None
+    report_resolved: bool

@@ -433,6 +433,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/moderation/posts/{id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove Post
+         * @description AC-049: removes a reported post so it no longer appears on profiles, feeds, the
+         *     explore timeline or search results, and marks the related report resolved.
+         *     AC-048 / NFR-006: only an admin or moderator may do this; a regular member is
+         *     refused.
+         */
+        post: operations["remove_post_moderation_posts__id__remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/notifications": {
         parameters: {
             query?: never;
@@ -632,9 +655,29 @@ export interface components {
             bio: string;
         };
         /**
+         * ModerationRemovePostResponse
+         * @description 200 body of `POST /moderation/posts/{id}/remove` (AC-049): confirms the post was
+         *     removed and its report resolved. Open only to an admin or moderator (NFR-006).
+         */
+        ModerationRemovePostResponse: {
+            /** Postid */
+            postId: string;
+            /**
+             * Removedat
+             * Format: date-time
+             */
+            removedAt: string;
+            /** Reportid */
+            reportId: string | null;
+            /** Reportresolved */
+            reportResolved: boolean;
+        };
+        /**
          * ModerationReportItem
          * @description One entry in the moderation queue (AC-047): the reported post's content, who
-         *     reported it, and the reason they gave, if any.
+         *     reported it, and the reason they gave, if any. `is_resolved` is `true` once the
+         *     reported post has been removed (AC-049), so a resolved report can be told apart
+         *     from one still open.
          */
         ModerationReportItem: {
             /** Id */
@@ -652,6 +695,11 @@ export interface components {
              * Format: date-time
              */
             createdAt: string;
+            /**
+             * Isresolved
+             * @default false
+             */
+            isResolved: boolean;
         };
         /**
          * ModerationReportsResponse
@@ -1918,6 +1966,58 @@ export interface operations {
             };
             /** @description Only an admin or moderator can open the moderation queue. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_post_moderation_posts__id__remove_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModerationRemovePostResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only an admin or moderator can open the moderation queue. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No post exists with this id. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

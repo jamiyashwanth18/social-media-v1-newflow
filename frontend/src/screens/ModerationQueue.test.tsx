@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -109,5 +110,74 @@ describe("ModerationQueue screen", () => {
     renderScreen();
 
     await waitFor(() => expect(screen.getByTestId("moderation-error")).toBeInTheDocument());
+  });
+
+  it("[AC-049] removes a reported post and drops it from the queue after resolution", async () => {
+    vi.mocked(api.GET).mockResolvedValue(
+      apiOk({
+        items: [
+          {
+            id: "rpt-1",
+            postId: "p-1",
+            postText: "Doubling the first fifty wallets that send to this address.",
+            reporterUsername: "tomaszw",
+            reason: "Spam or scam",
+            createdAt: "2026-12-17T08:41:00Z",
+          },
+        ],
+        page: 1,
+        hasMore: false,
+      }),
+    );
+    vi.mocked(api.POST).mockResolvedValue(
+      apiOk({
+        postId: "p-1",
+        removedAt: "2026-12-17T09:00:00Z",
+        reportId: "rpt-1",
+        reportResolved: true,
+      }),
+    );
+
+    renderScreen();
+
+    const removeButton = await screen.findByTestId("moderation-remove-rpt-1");
+    await userEvent.click(removeButton);
+
+    await waitFor(() =>
+      expect(screen.queryByTestId("moderation-report-rpt-1")).not.toBeInTheDocument(),
+    );
+    expect(api.POST).toHaveBeenCalledWith("/moderation/posts/{id}/remove", {
+      params: { path: { id: "p-1" } },
+    });
+  });
+
+  it("[AC-049] shows an error when removing the post fails", async () => {
+    vi.mocked(api.GET).mockResolvedValue(
+      apiOk({
+        items: [
+          {
+            id: "rpt-1",
+            postId: "p-1",
+            postText: "A post that should be removed.",
+            reporterUsername: "tomaszw",
+            reason: "Spam or scam",
+            createdAt: "2026-12-17T08:41:00Z",
+          },
+        ],
+        page: 1,
+        hasMore: false,
+      }),
+    );
+    vi.mocked(api.POST).mockResolvedValue(apiError({ detail: "Server error" }, 500));
+
+    renderScreen();
+
+    const removeButton = await screen.findByTestId("moderation-remove-rpt-1");
+    await userEvent.click(removeButton);
+
+    expect(await screen.findByTestId("moderation-remove-error")).toHaveTextContent(
+      "Could not remove this post. Try again.",
+    );
+    expect(screen.getByTestId("moderation-report-rpt-1")).toBeInTheDocument();
   });
 });

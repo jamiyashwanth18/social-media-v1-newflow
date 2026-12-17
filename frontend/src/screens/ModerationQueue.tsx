@@ -31,6 +31,8 @@ export default function Screen() {
   const [loadingMore, setLoadingMore] = React.useState(false);
   const [error, setError] = React.useState("");
   const [forbidden, setForbidden] = React.useState(false);
+  const [removingId, setRemovingId] = React.useState<string | null>(null);
+  const [removeError, setRemoveError] = React.useState("");
 
   const loadReports = React.useCallback(async (pageNumber: number) => {
     if (pageNumber === 1) setLoading(true);
@@ -63,6 +65,22 @@ export default function Screen() {
   React.useEffect(() => {
     void loadReports(1);
   }, [loadReports]);
+
+  // AC-049: remove a reported post; the removed post's report drops out of the
+  // queue since it is now resolved.
+  const removePost = React.useCallback(async (report: ModerationReportItem) => {
+    setRemovingId(report.id);
+    setRemoveError("");
+    const { data, error: apiErr } = await api.POST("/moderation/posts/{id}/remove", {
+      params: { path: { id: report.postId } },
+    });
+    setRemovingId(null);
+    if (apiErr || !data) {
+      setRemoveError("Could not remove this post. Try again.");
+      return;
+    }
+    setItems((current) => current.filter((item) => item.id !== report.id));
+  }, []);
 
   const panel = {
     backgroundColor: SURFACE,
@@ -109,6 +127,11 @@ export default function Screen() {
           </div>
         ) : (
           <>
+            {removeError ? (
+              <p role="alert" data-testid="moderation-remove-error" className="mt-6 text-sm">
+                {removeError}
+              </p>
+            ) : null}
             <ul className="mt-6" data-testid="moderation-report-list">
               {items.map((item) => (
                 <li
@@ -125,6 +148,15 @@ export default function Screen() {
                   <p className="mt-1 text-xs" style={{ color: brand.neutralColor }}>
                     {formatReportedAt(item.createdAt)}
                   </p>
+                  <Button
+                    variant="secondary"
+                    className="mt-3"
+                    data-testid={`moderation-remove-${item.id}`}
+                    disabled={removingId === item.id}
+                    onClick={() => void removePost(item)}
+                  >
+                    {removingId === item.id ? "Removing…" : "Remove post"}
+                  </Button>
                 </li>
               ))}
             </ul>

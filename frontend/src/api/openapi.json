@@ -1145,6 +1145,63 @@
         }
       }
     },
+    "/moderation/posts/{id}/remove": {
+      "post": {
+        "tags": [
+          "Moderation"
+        ],
+        "summary": "Remove Post",
+        "description": "AC-049: removes a reported post so it no longer appears on profiles, feeds, the\nexplore timeline or search results, and marks the related report resolved.\nAC-048 / NFR-006: only an admin or moderator may do this; a regular member is\nrefused.",
+        "operationId": "remove_post_moderation_posts__id__remove_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModerationRemovePostResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "403": {
+            "description": "Only an admin or moderator can open the moderation queue."
+          },
+          "404": {
+            "description": "No post exists with this id."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/notifications": {
       "get": {
         "tags": [
@@ -1500,6 +1557,43 @@
         "title": "MemberRead",
         "description": "A member's public profile: the shape `/auth/register` and `/auth/me` return.\n\nNever carries the password or its hash (NFR-001): nothing here can leak it."
       },
+      "ModerationRemovePostResponse": {
+        "properties": {
+          "postId": {
+            "type": "string",
+            "title": "Postid"
+          },
+          "removedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Removedat"
+          },
+          "reportId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reportid"
+          },
+          "reportResolved": {
+            "type": "boolean",
+            "title": "Reportresolved"
+          }
+        },
+        "type": "object",
+        "required": [
+          "postId",
+          "removedAt",
+          "reportId",
+          "reportResolved"
+        ],
+        "title": "ModerationRemovePostResponse",
+        "description": "200 body of `POST /moderation/posts/{id}/remove` (AC-049): confirms the post was\nremoved and its report resolved. Open only to an admin or moderator (NFR-006)."
+      },
       "ModerationReportItem": {
         "properties": {
           "id": {
@@ -1533,6 +1627,11 @@
             "type": "string",
             "format": "date-time",
             "title": "Createdat"
+          },
+          "isResolved": {
+            "type": "boolean",
+            "title": "Isresolved",
+            "default": false
           }
         },
         "type": "object",
@@ -1545,7 +1644,7 @@
           "createdAt"
         ],
         "title": "ModerationReportItem",
-        "description": "One entry in the moderation queue (AC-047): the reported post's content, who\nreported it, and the reason they gave, if any."
+        "description": "One entry in the moderation queue (AC-047): the reported post's content, who\nreported it, and the reason they gave, if any. `is_resolved` is `true` once the\nreported post has been removed (AC-049), so a resolved report can be told apart\nfrom one still open."
       },
       "ModerationReportsResponse": {
         "properties": {
