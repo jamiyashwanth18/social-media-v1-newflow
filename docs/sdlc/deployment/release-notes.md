@@ -3,6 +3,17 @@
 > Maintained by QuorQ AI SDLC. Text between `sdlc:auto` markers is regenerated; anything outside them is yours and is kept.
 
 <!-- sdlc:auto:start releases -->
+## 2ddae5fba25c — 2026-12-17
+
+**Commit:** `2ddae5f`
+
+**Delivered:**
+- US-005: See follower and following counts on a profile
+- US-006: Edit my own profile details
+- US-007: Post a short text thought
+- US-011: Follow another member
+- US-012: Unfollow a member
+
 ## 1675ba2c0382 — 2026-12-17
 
 **Commit:** `1675ba2`
