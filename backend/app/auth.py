@@ -56,6 +56,9 @@ class LoginResponse(ApiModel):
 class CurrentUser(ApiModel):
     id: str
     email: str
+    # Optional: the scaffold's own seeded admin/smoke users (app/seed.py) have none.
+    # A member registered through US-001 always has one.
+    username: str | None = None
     role: str
 
 
@@ -137,4 +140,9 @@ def login(body: LoginRequest, session: Annotated[Session, Depends(get_db)]) -> L
 
 @router.get("/me")
 def me(user: Annotated[User, Depends(current_user)]) -> CurrentUser:
-    return CurrentUser(id=str(getattr(user, _KEY)), email=user.email, role=user.role)
+    return CurrentUser(
+        id=str(getattr(user, _KEY)),
+        email=user.email,
+        username=getattr(user, "username", None),
+        role=user.role,
+    )

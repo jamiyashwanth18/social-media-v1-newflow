@@ -5,6 +5,10 @@ generated route returns until it has been implemented. Every model is an ApiMode
 so its JSON uses camelCase names (app/api_model.py).
 """
 
+from typing import Annotated
+
+from pydantic import EmailStr, Field
+
 from app.api_model import ApiModel
 
 
@@ -21,12 +25,35 @@ class StubResponse(ApiModel):
     detail: str = "Scaffolded from the approved API spec; no behaviour yet."
 
 
-class UserCreate(ApiModel):
-    email: str
-    role: str
+class MemberRead(ApiModel):
+    """A member's public profile: the shape `/auth/register` and `/auth/me` return.
 
+    Never carries the password or its hash (NFR-001): nothing here can leak it.
+    """
 
-class UserRead(ApiModel):
     id: str
-    email: str
-    role: str
+    email: EmailStr
+    username: str
+    display_name: str
+    bio: str
+
+
+class RegisterRequest(ApiModel):
+    """Everything AC-001 needs to open an account. Every field is required (AC-003):
+    an empty one fails validation rather than being stored as a blank.
+    """
+
+    email: EmailStr
+    username: Annotated[str, Field(min_length=1)]
+    display_name: Annotated[str, Field(min_length=1)]
+    bio: Annotated[str, Field(min_length=1)]
+    password: Annotated[str, Field(min_length=1)]
+
+
+class RegisterResponse(ApiModel):
+    """201 body of `/auth/register`: the new member and the session token that signs
+    them in (AC-001). No password, in any form, is ever in here.
+    """
+
+    user: MemberRead
+    token: str

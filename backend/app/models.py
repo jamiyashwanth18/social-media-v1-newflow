@@ -10,6 +10,12 @@ class User(Base):
     __tablename__ = "users"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
-    email: Mapped[str] = mapped_column(String(255), nullable=False)
+    email: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
+    # Nullable: the scaffold's own seeded admin/smoke users (app/seed.py) are made
+    # with only an email and a password, so a profile a member fills in at
+    # registration (US-001) cannot be required at the column level.
+    username: Mapped[str | None] = mapped_column(String(50), nullable=True, unique=True)
+    display_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    bio: Mapped[str | None] = mapped_column(String(500), nullable=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(50), nullable=False)
