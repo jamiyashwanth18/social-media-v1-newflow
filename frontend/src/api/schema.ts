@@ -178,6 +178,49 @@ export interface paths {
         patch: operations["update_profile_account_profile_patch"];
         trace?: never;
     };
+    "/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Post
+         * @description AC-017: publish the post and return it with its creation time. Required-field and
+         *     character-limit validation (AC-018, AC-019) is the request model itself
+         *     (`PostCreateRequest`, app/schemas.py).
+         */
+        post: operations["create_post_posts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/posts/{post_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Post
+         * @description US-010: a public post, with its like count and whether the caller liked it. Public:
+         *     no sign-in required. Scaffolded: no persistence yet.
+         */
+        get: operations["get_post_posts__post_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -281,8 +324,42 @@ export interface components {
             bio: string;
         };
         /**
+         * PostCreateRequest
+         * @description Everything POST /posts needs (AC-017). `text` is required and capped at the
+         *     ~500-character limit (AC-018); a blank value fails validation rather than being
+         *     stored as an empty post (AC-019).
+         */
+        PostCreateRequest: {
+            /** Text */
+            text: string;
+        };
+        /**
+         * PostDetailResponse
+         * @description 200 body of `GET /posts/{id}` (US-010): a single public post, with its like
+         *     count and whether the caller liked it. `liked_by_viewer` is always `false` for a
+         *     signed-out caller, since there is no one to have liked it.
+         */
+        PostDetailResponse: {
+            /** Id */
+            id: string;
+            /** Text */
+            text: string;
+            /**
+             * Publishedat
+             * Format: date-time
+             */
+            publishedAt: string;
+            /** Likecount */
+            likeCount: number;
+            /** Likedbyviewer */
+            likedByViewer: boolean;
+        };
+        /**
          * PostSummary
          * @description One post in a member's public post list (AC-011): just enough to show it in a feed.
+         *
+         *     Also the 201 body of `POST /posts` (AC-017): the published post, with its text and
+         *     the time it was created.
          */
         PostSummary: {
             /** Id */
@@ -688,6 +765,84 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    create_post_posts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PostCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostSummary"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_post_posts__post_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostDetailResponse"];
+                };
+            };
+            /** @description No post exists with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

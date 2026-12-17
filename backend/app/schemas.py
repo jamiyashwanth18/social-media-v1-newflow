@@ -110,12 +110,37 @@ class ProfileUpdateRequest(ApiModel):
     bio: Annotated[str | None, Field(max_length=280)] = None
 
 
+class PostCreateRequest(ApiModel):
+    """Everything POST /posts needs (AC-017). `text` is required and capped at the
+    ~500-character limit (AC-018); a blank value fails validation rather than being
+    stored as an empty post (AC-019)."""
+
+    text: Annotated[str, Field(min_length=1, max_length=500)]
+
+
 class PostSummary(ApiModel):
-    """One post in a member's public post list (AC-011): just enough to show it in a feed."""
+    """One post in a member's public post list (AC-011): just enough to show it in a feed.
+
+    Also the 201 body of `POST /posts` (AC-017): the published post, with its text and
+    the time it was created.
+    """
 
     id: str
     text: str
     published_at: datetime
+
+
+class PostDetailResponse(ApiModel):
+    """200 body of `GET /posts/{id}` (US-010): a single public post, with its like
+    count and whether the caller liked it. `liked_by_viewer` is always `false` for a
+    signed-out caller, since there is no one to have liked it.
+    """
+
+    id: str
+    text: str
+    published_at: datetime
+    like_count: int
+    liked_by_viewer: bool
 
 
 class ProfilePostsResponse(ApiModel):

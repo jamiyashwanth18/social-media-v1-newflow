@@ -347,6 +347,102 @@
         ]
       }
     },
+    "/posts": {
+      "post": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Create Post",
+        "description": "AC-017: publish the post and return it with its creation time. Required-field and\ncharacter-limit validation (AC-018, AC-019) is the request model itself\n(`PostCreateRequest`, app/schemas.py).",
+        "operationId": "create_post_posts_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/posts/{post_id}": {
+      "get": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Get Post",
+        "description": "US-010: a public post, with its like count and whether the caller liked it. Public:\nno sign-in required. Scaffolded: no persistence yet.",
+        "operationId": "get_post_posts__post_id__get",
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostDetailResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No post exists with this id."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -510,6 +606,57 @@
         "title": "MemberRead",
         "description": "A member's public profile: the shape `/auth/register` and `/auth/me` return.\n\nNever carries the password or its hash (NFR-001): nothing here can leak it."
       },
+      "PostCreateRequest": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "PostCreateRequest",
+        "description": "Everything POST /posts needs (AC-017). `text` is required and capped at the\n~500-character limit (AC-018); a blank value fails validation rather than being\nstored as an empty post (AC-019)."
+      },
+      "PostDetailResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Publishedat"
+          },
+          "likeCount": {
+            "type": "integer",
+            "title": "Likecount"
+          },
+          "likedByViewer": {
+            "type": "boolean",
+            "title": "Likedbyviewer"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "text",
+          "publishedAt",
+          "likeCount",
+          "likedByViewer"
+        ],
+        "title": "PostDetailResponse",
+        "description": "200 body of `GET /posts/{id}` (US-010): a single public post, with its like\ncount and whether the caller liked it. `liked_by_viewer` is always `false` for a\nsigned-out caller, since there is no one to have liked it."
+      },
       "PostSummary": {
         "properties": {
           "id": {
@@ -533,7 +680,7 @@
           "publishedAt"
         ],
         "title": "PostSummary",
-        "description": "One post in a member's public post list (AC-011): just enough to show it in a feed."
+        "description": "One post in a member's public post list (AC-011): just enough to show it in a feed.\n\nAlso the 201 body of `POST /posts` (AC-017): the published post, with its text and\nthe time it was created."
       },
       "ProfilePostsResponse": {
         "properties": {

@@ -19,6 +19,7 @@ from app import auth
 from app.database import DATABASE_URL, engine
 from app.routers import account as account_router
 from app.routers import auth as auth_router
+from app.routers import posts as posts_router
 from app.routers import session as session_router
 from app.routers import users as users_router
 from app.seed import seed_from_env
@@ -90,6 +91,7 @@ app.include_router(auth_router.router)
 app.include_router(session_router.router)
 app.include_router(users_router.router)
 app.include_router(account_router.router)
+app.include_router(posts_router.router)
 
 
 @app.get("/health")

@@ -13,10 +13,11 @@ type PostSummary = components["schemas"]["PostSummary"];
 const HAIR = "rgba(255,255,255,0.10)";
 const SURFACE = "rgba(255,255,255,0.035)";
 
+// AC-017: a published post shows the time it was created, not only its date.
 function formatPostDate(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
 // US-004: a member's public profile, with their posts. Nothing here requires sign-in

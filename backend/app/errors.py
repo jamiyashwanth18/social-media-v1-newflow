@@ -58,3 +58,9 @@ ALREADY_FOLLOWING = HTTPException(
     status.HTTP_409_CONFLICT,
     "You already follow this member.",
 )
+
+# US-010: GET /posts/{id} for a post id no post has (never published, or removed).
+POST_NOT_FOUND = HTTPException(
+    status.HTTP_404_NOT_FOUND,
+    "No post exists with this id.",
+)
