@@ -14,23 +14,23 @@ Build a simple social media website where people can share their thoughts, only 
 | Document | State |
 |---|---|
 | [Requirements](requirements/README.md) | v1 approved |
-| [Architecture](architecture/README.md) | 10 entries |
+| [Architecture](architecture/README.md) | 11 entries |
 | [Planning](planning/README.md) | 17 entries |
 | [Development](development/README.md) | 0 entries |
 | [Testing](testing/README.md) | 0 entries |
-| [Deployment](deployment/README.md) | 1 entry |
+| [Deployment](deployment/README.md) | 0 entries |
 | [Maintenance](maintenance/README.md) | 0 entries |
 | [Data model](architecture/data-model.md) | generated |
 | [API (OpenAPI)](architecture/api/openapi.yaml) | generated |
 | [Decisions (ADRs)](architecture/adr/README.md) | 4 decisions |
 | [Sprint plan](development/sprint-plan.md) | 6 sprints |
 | [Developer guide](development/developer-guide.md) | generated |
-| [API reference](development/api-reference.md) | 3 routes |
+| [API reference](development/api-reference.md) | 7 routes |
 | [Test report](testing/test-report.md) | not run yet |
 | [Tests](testing/test-cases.md) | 0 tests |
-| [Deployment guide](deployment/deployment-guide.md) | deployed |
-| [Runbook](deployment/runbook.md) | deployed |
-| [Release notes](deployment/release-notes.md) | 1 release |
+| [Deployment guide](deployment/deployment-guide.md) | not deployed yet |
+| [Runbook](deployment/runbook.md) | not deployed yet |
+| [Release notes](deployment/release-notes.md) | 0 releases |
 | [Traceability matrix](traceability-matrix.md) | 22 requirements |
 | [Changelog](CHANGELOG.md) | 1 version |
 <!-- sdlc:auto:end contents -->

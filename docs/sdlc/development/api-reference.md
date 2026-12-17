@@ -5,9 +5,13 @@
 <!-- sdlc:auto:start endpoints -->
 | Method | Path | Handler | Source | Summary |
 |---|---|---|---|---|
-| POST | /auth/login | login | `backend/app/auth.py:130` | — |
-| GET | /auth/me | me | `backend/app/auth.py:138` | — |
-| GET | /health | health | `backend/app/main.py:87` | Liveness probe, and the only route here that is not a stub. |
+| POST | /auth/login | login | `backend/app/auth.py:164` | AC-004: sign in with a correct email and password. AC-005/NFR-005: a wrong email, |
+| POST | /auth/logout | logout | `backend/app/routers/session.py:21` | — |
+| GET | /auth/me | me | `backend/app/auth.py:180` | — |
+| POST | /auth/register | register | `backend/app/routers/auth.py:34` | — |
+| GET | /health | health | `backend/app/main.py:93` | Liveness probe, and the only route here that is not a stub. |
+| GET | /users/{username} | get_profile | `backend/app/routers/users.py:31` | — |
+| GET | /users/{username}/posts | get_profile_posts | `backend/app/routers/users.py:55` | — |
 <!-- sdlc:auto:end endpoints -->
 
 <!-- sdlc:auto:start drift -->
@@ -24,12 +28,8 @@
 - GET /notifications
 - GET /posts/{id}
 - GET /posts/{id}/replies
-- GET /users/{username}
-- GET /users/{username}/posts
 - PATCH /account/profile
 - PATCH /posts/{id}
-- POST /auth/logout
-- POST /auth/register
 - POST /moderation/posts/{id}/remove
 - POST /moderation/users/{id}/suspend
 - POST /notifications/read
@@ -41,5 +41,5 @@
 <!-- sdlc:auto:end drift -->
 
 <!-- sdlc:auto:start source -->
-Generated from commit `b758b83`
+Generated from commit `1675ba2`
 <!-- sdlc:auto:end source -->

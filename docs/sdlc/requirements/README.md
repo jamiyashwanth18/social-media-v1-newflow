@@ -7,146 +7,158 @@
 
 ### REQ-STACK · approved · source: requirements:technology-stack
 
-Product owner approved an exact technology stack: FastAPI backend, PostgreSQL database, React frontend, all hosted on AWS. Agents must design against these exactly, no substitutions.
+Product owner approved an exact stack: FastAPI backend, PostgreSQL database, React frontend, all hosted on AWS. Teams must design against these exactly, no substitutions.
 
-- Backend: FastAPI 0.115 -- serves the small action set (sign up, post, follow, like, reply, report, moderate) over a web API to React; auto-generated API docs; comfortably handles low-thousands traffic with room to scale.
-- Cloud: AWS -- runs the FastAPI backend, PostgreSQL (via managed RDS) and the React site in one place; pay-as-you-go pricing stays low at early scale; managed database/backups reduce ops load for a small team.
-- Database: PostgreSQL 16 -- data (users, posts, follows, likes, replies, reports) is structured and highly related; supports follow-based home feed, follower/like counts, moderation report queue as natural SQL queries; supports clean account/data deletion for the privacy baseline.
-- Frontend: React 19 -- handles dynamic, frequently-updating screens (feeds, likes, replies, in-app notifications); pairs with server-rendered/pre-rendered public pages since all posts must be visible to logged-out visitors and findable in search; easiest stack to hire for at growth.
+- Backend: FastAPI 0.115 - serves the small action set (sign up, post, follow, like, reply, report, moderate) over a JSON API to React; auto API docs; handles low-thousands traffic with room to scale.
+- Cloud: AWS - runs the FastAPI backend, PostgreSQL (via managed RDS) and the React site in one place; pay-as-you-go, managed backups/ops for a small team.
+- Database: PostgreSQL 16 - relational data (users, posts, follows, likes, replies, reports); supports follow-based feed, follower/like counts, moderation queue via SQL, and clean account/data deletion.
+- Frontend: React 19 - handles dynamic feeds/likes/replies/notifications; pairs with server-rendered/pre-rendered public pages since posts must be visible to logged-out visitors and findable; easiest stack to hire for.
 
-### REQ-SCOPE · approved · source: requirements:scope
+### REQ-SERVICES · approved · source: requirements:capabilities-in-scope
 
-Delivery scope is lightweight, version 1. In-scope capabilities cover accounts, posting, following, feeds, likes/replies, and moderation. Image/video/audio posts, reposting, search, and caching are explicitly excluded.
+The service lets people register, post short text, follow each other, and interact via likes/replies, with public read access, discovery, and basic moderation -- all at v1 scope.
 
-In scope: email/password registration and sign-in; post short text thoughts; edit/delete own posts; public member profile (username, display name, short bio); public read access for logged-out visitors; follow/unfollow; follow-based home feed; public explore timeline; like posts; reply/comment on posts; user and post search; follower/following counts; delete own account and data; ~500-character post limit; no hashtags or mentions in v1.
-Out of scope -- do not design or build: image, video, and audio posts; reposting/resharing others' posts; search (Meilisearch was removed from the stack); cache (Redis was removed from the stack).
-Note: 'user and post search' is listed as an in-scope capability but the technology-stack rationale and the out-of-scope list both state dedicated search was removed from the stack -- recorded here as given, not resolved by this agent.
+Capabilities in scope: Email/password registration and sign-in; post short text thoughts; edit/delete own posts; public member profile (username, display name, short bio); public read access for logged-out visitors; follow/unfollow; follow-based personal home feed; public explore timeline of recent posts; like posts; reply/comment on posts; user and post search; follower/following counts on profiles; delete own account and data; ~500-character post limit; no hashtags or mentions in v1.
 
-### REQ-ACCOUNTS · approved · source: requirements:sign-in-accounts
+### REQ-SCOPE · approved · source: requirements:out-of-scope
 
-Covers registration, sign-in/sign-out, and permanent account deletion with data removal.
+V1 explicitly excludes media posts, resharing, and two previously-suggested infrastructure pieces (search engine, cache) that were removed from the approved stack.
 
-- Register with email and password: unique email, unique username, display name, short bio, password; rejected with a clear message if email/username taken, a required field is blank, or password too weak.
-- Sign in and sign out: member signs in with email/password and is taken to home feed; sign-out ends session and blocks member-only pages until signing in again.
-- Delete my account and data: signed-in member can permanently delete account from settings after confirming; removes/anonymises profile, posts, replies, likes and follow relationships and ends active sessions; cancelling leaves everything unchanged; afterwards sign-in with old credentials fails.
+Out of scope -- do not design or build: image, video, and audio posts; reposting/resharing others' posts; search (the suggested Meilisearch was removed from the stack); cache (the suggested Redis was removed from the stack). Note: user and post search is listed as an in-scope capability but the dedicated search engine was removed from the stack -- discovery in v1 is served by the explore timeline only (see architecture).
 
-### REQ-PROFILES · approved · source: requirements:member-profiles
+**Related:** REQ-SERVICES
 
-Covers public profile viewing, follower/following counts, and profile editing.
+### REQ-ACCOUNTS · approved · source: requirements:functional:sign-in-and-accounts
 
-- View a public profile: anyone, including logged-out visitors, can open a member's profile and see username, display name, short bio and their posts without signing in.
-- Follower and following counts: profile shows follower and following counts, updating to reflect new follows/unfollows on reload.
-- Edit my profile details: signed-in member can update display name and bio, reflected on public profile; a bio over the allowed length is rejected with a message.
+Covers account creation, sign-in/out, and self-service account deletion, including the validation and session-ending behaviors each must satisfy.
 
-### REQ-POSTS · approved · source: requirements:posts
+- Register with email and password: unique email, unique username, display name, short bio, password; rejected with clear message if email/username taken, required field blank, or password too weak.
+- Sign in and sign out: member signs in with email/password, lands on home feed; sign-out ends session and blocks member-only pages until re-authenticated.
+- Delete my account and data: signed-in member permanently deletes account from settings after confirming; removes/anonymises profile, posts, replies, likes, follow relationships; ends active sessions; cancelling leaves everything unchanged; sign-in with old credentials fails afterward.
 
-Covers publishing, editing, and deleting short plain-text posts.
+**Related:** REQ-NFR-001, REQ-NFR-002, REQ-NFR-003, REQ-NFR-004, REQ-NFR-005, REQ-NFR-007
 
-- Post a short text thought: signed-in member publishes plain text ~500 characters or fewer, appears on profile with creation time; empty or over-limit posts rejected with a message.
-- Edit my own post: member can edit text within the character limit; post shows updated text and is marked edited; cannot edit others' posts.
-- Delete my own post: member can delete a post they created after confirming; no longer appears on profile, feeds or explore timeline; cannot delete others' posts.
+### REQ-PROFILES · approved · source: requirements:functional:member-profiles
 
-### REQ-FOLLOWING · approved · source: requirements:following
+Defines the public profile page content, the follower/following counts shown there, and the member's ability to edit their own display name and bio.
 
-Covers following and unfollowing other members and the effect on follower counts and home feed.
+- View a public profile: anyone (including logged-out visitors) can open a member's profile and see username, display name, short bio, and their posts without signing in.
+- Follower and following counts: profile shows follower count and following count, updated on reload after follows/unfollows.
+- Edit my profile details: signed-in member updates display name and bio; changes appear on public profile; a bio over the allowed length is rejected with a message.
 
-- Follow another member: signed-in member follows another, raising their follower count by one and adding their future posts to the follower's home feed; cannot follow own profile.
-- Unfollow a member: signed-in member unfollows someone currently followed, lowering follower count by one and stopping posts appearing in home feed.
+### REQ-POSTS · approved · source: requirements:functional:posts
 
-### REQ-FEEDS · approved · source: requirements:feeds-discovery
+Defines publishing, editing, and deleting a short plain-text post, including the character limit and empty-post rejection.
 
-Covers public read access for logged-out visitors, the follow-based home feed, and the public explore timeline.
+- Post a short text thought: signed-in member publishes plain text up to roughly 500 characters; appears on profile with creation time; empty posts and over-limit posts rejected with a message.
+- Edit my own post: member edits own post text within the limit; post shows updated text and is marked edited; cannot edit others' posts.
+- Delete my own post: member deletes own post after confirming; it no longer appears on profile, feeds, or explore timeline; cannot delete others' posts.
 
-- Read posts without an account: logged-out visitor can read posts, replies, profiles and explore timeline without signing in; attempting to like, reply, follow or report prompts sign-in/registration.
-- Follow-based home feed: signed-in member sees recent posts from followed members, newest first, 20 per page with next-page loading; empty-state message suggests exploring or following people when none.
-- Public explore timeline: members and logged-out visitors browse recent posts from across the service, newest first, regardless of follows, 20 per page with next-page loading.
+### REQ-FOLLOWING · approved · source: requirements:functional:following
 
-### REQ-LIKES-REPLIES · approved · source: requirements:likes-replies
+Defines following and unfollowing another member and the resulting effects on follower counts and the home feed.
 
-Covers liking/unliking posts and replying to/deleting replies on posts.
+- Follow another member: signed-in member follows another; followee's follower count +1; followee's future posts appear in follower's home feed; cannot follow own profile.
+- Unfollow a member: signed-in member unfollows someone they follow; follower count -1; posts stop appearing in home feed.
 
-- Like and unlike a post: signed-in member likes a post (count +1, shown as liked), can remove like to reverse; liking twice only counts once.
-- Reply to a post: signed-in member adds plain-text reply within character limit, appears under post with username and creation time; empty or over-limit replies rejected with a message.
-- Delete my own reply: member deletes a reply they wrote after confirming; no longer appears under the post; cannot delete other members' replies.
+### REQ-FEEDS · approved · source: requirements:functional:feeds-and-discovery
 
-### REQ-NOTIFICATIONS · approved · source: requirements:notifications
+Defines public read access for logged-out visitors, the follow-based home feed, and the public explore timeline, both paginated at 20 posts per page.
 
-Covers in-app activity notifications for follows, likes, and replies.
+- Read posts without an account: logged-out visitor reads posts, replies, profiles, explore timeline without signing in; attempting to like/reply/follow/report prompts sign-in or registration.
+- Follow-based home feed: signed-in member sees recent posts from followed members, newest first, 20 per page with next-page loading; empty-state message suggests exploring/following when nothing to show.
+- Public explore timeline: members and visitors browse recent posts across the service, newest first, 20 per page with next-page loading, regardless of who they follow.
 
-- In-app activity notifications: member receives in-app notifications when someone follows them, likes one of their posts, or replies to one of their posts, identifying the member, the action and the relevant post. Viewing notifications marks them read and updates the unread count.
+**Related:** REQ-SCOPE
 
-### REQ-MODERATION · approved · source: requirements:reporting-moderation
+### REQ-LIKES-REPLIES · approved · source: requirements:functional:likes-and-replies
 
-Covers reporting posts, the moderation queue, removing reported posts, and suspending accounts.
+Defines liking/unliking a post (idempotent per user) and adding or deleting a short plain-text reply to a post.
 
-- Report a post: signed-in member reports a post, optionally with a reason; recorded, added to moderation queue, confirms submission; reporting same post again does not duplicate in queue.
-- Review the moderation queue: admin/moderator opens queue of reported posts showing content, reporter and reason; regular members cannot access it.
-- Remove a reported post: admin/moderator removes a reported post; no longer appears on profiles, feeds or explore timeline; related report marked resolved.
-- Suspend an account: admin/moderator suspends a member, ending active sessions and preventing sign-in/posting until lifted; suspended member attempting sign-in is refused with a message.
+- Like and unlike a post: signed-in member likes a post (count +1, shows as liked) and can remove the like (count -1); liking the same post twice only counts once.
+- Reply to a post: signed-in member adds a plain-text reply within the character limit; appears under the post with username and creation time; empty or over-limit replies rejected with a message.
+- Delete my own reply: member deletes own reply after confirming; no longer appears under the post; cannot delete others' replies.
 
-### NFR-001 · approved · source: requirements:NFR-001
+### REQ-NOTIFICATIONS · approved · source: requirements:functional:notifications
 
-[security] Passwords must be stored only as hashes, never in plain text.
+Defines in-app notifications for follows, likes, and replies, and the read/unread behavior when a member views them.
 
-Member passwords must be stored only as a hash and never in plain text, so no one can read a member's actual password from the stored data.
+In-app activity notifications: member is notified in-app when someone follows them, likes their post, or replies to their post, identifying the actor, the action, and the relevant post. Viewing notifications marks them read and updates the unread count.
 
-**Related:** REQ-ACCOUNTS
+### REQ-MODERATION · approved · source: requirements:functional:reporting-and-moderation
 
-### NFR-002 · approved · source: requirements:NFR-002
+Defines reporting a post, the admin/moderator-only report queue, removing a reported post, and suspending an account.
 
-[security] Minimum password strength is enforced at registration.
+- Report a post: signed-in member reports a post with optional reason; recorded and queued; confirmation shown; reporting the same post again does not duplicate the queue entry.
+- Review the moderation queue: admin/moderator views reported posts with content, reporter, and reason; regular members cannot access it.
+- Remove a reported post: admin/moderator removes a reported post; it disappears from profiles, feeds, and explore timeline; related report marked resolved.
+- Suspend an account: admin/moderator suspends a member; ends their active sessions and blocks sign-in/posting until lifted; a suspended member attempting sign-in is refused with a suspension message.
 
-At registration a password that does not meet the minimum strength rule is rejected and the member is told which field needs correcting.
+**Related:** REQ-NFR-006
 
-**Related:** REQ-ACCOUNTS
+### REQ-NFR-001 · approved · source: requirements:nfr:NFR-001
 
-### NFR-003 · approved · source: requirements:NFR-003
+Security: member passwords must be stored only as a hash, never in plain text.
 
-[security] Sessions expire after a configured idle period.
-
-An active session becomes invalid once it has been idle beyond the configured expiry period, after which the member must sign in again to continue.
+No one can read a member's actual password from stored data; applies to the registration and credential-storage flow.
 
 **Related:** REQ-ACCOUNTS
 
-### NFR-004 · approved · source: requirements:NFR-004
+### REQ-NFR-002 · approved · source: requirements:nfr:NFR-002
 
-[security] Sign-out, account deletion and suspension all end active sessions.
+Security: registration enforces a minimum password strength rule.
 
-Signing out, deleting an account, or having an account suspended ends the member's active sessions so member-only pages can no longer be reached without signing in again.
+A password that does not meet the minimum strength rule is rejected at registration, and the member is told which field needs correcting.
+
+**Related:** REQ-ACCOUNTS
+
+### REQ-NFR-003 · approved · source: requirements:nfr:NFR-003
+
+Security: sessions expire after a configured idle period.
+
+An active session becomes invalid once idle beyond the configured expiry period; the member must sign in again to continue.
+
+**Related:** REQ-ACCOUNTS
+
+### REQ-NFR-004 · approved · source: requirements:nfr:NFR-004
+
+Security: sign-out, account deletion, and suspension all end the member's active sessions.
+
+After sign-out, deletion, or suspension, member-only pages can no longer be reached without signing in again.
 
 **Related:** REQ-ACCOUNTS, REQ-MODERATION
 
-### NFR-005 · approved · source: requirements:NFR-005
+### REQ-NFR-005 · approved · source: requirements:nfr:NFR-005
 
-[security] Sign-in failures show a generic message that does not reveal which field was wrong.
+Security: failed sign-in shows a generic error that does not reveal which field was wrong.
 
-When sign-in fails the member sees a generic invalid-credentials message that does not reveal whether the email or the password was wrong.
+When sign-in fails, the member sees a generic invalid-credentials message that does not disclose whether the email or the password was incorrect.
 
 **Related:** REQ-ACCOUNTS
 
-### NFR-006 · approved · source: requirements:NFR-006
+### REQ-NFR-006 · approved · source: requirements:nfr:NFR-006
 
-[security] Owner-only and role-based access control restricts edits/deletes and moderation actions.
+Security: owner-only edit/delete on posts and replies, and role-based access control for moderation actions.
 
-Members can edit or delete only their own posts and replies, and only admins or moderators can open the moderation queue, remove reported posts and suspend accounts; regular members attempting these are refused.
+Members can edit or delete only their own posts and replies. Only admins or moderators can open the moderation queue, remove reported posts, and suspend accounts; regular members attempting these are refused.
 
 **Related:** REQ-POSTS, REQ-LIKES-REPLIES, REQ-MODERATION
 
-### NFR-007 · approved · source: requirements:NFR-007
+### REQ-NFR-007 · approved · source: requirements:nfr:NFR-007
 
-[privacy] Account deletion removes or anonymises personal data across the system.
+Privacy: account deletion removes or anonymises the member's personal data.
 
-When a member confirms account deletion, their account, profile, posts, replies, likes and follow relationships are removed or anonymised, and signing in with the old credentials afterwards fails.
+On confirmed account deletion, the account, profile, posts, replies, likes, and follow relationships are removed or anonymised, and signing in with the old credentials afterward fails.
 
 **Related:** REQ-ACCOUNTS
 
-### NFR-008 · approved · source: requirements:NFR-008
+### REQ-NFR-008 · approved · source: requirements:nfr:NFR-008
 
-[compliance] A standard data-protection baseline applies; only email and user-generated content are collected as personal data.
+Compliance: the service applies a standard data-protection baseline, collecting only email and user-generated content as personal data.
 
-The service collects only email and user-generated content as personal data and applies a standard data-protection baseline, including letting members delete their account and associated personal data. No specific named industry regulation (e.g. HIPAA/PCI) was given in the input, so no regulation-specific traceability notes are added here.
+The service collects only email and user-generated content as personal data and applies a standard data-protection baseline, including letting members delete their account and associated personal data. No specific named regulation (e.g. GDPR/HIPAA) was given in the input -- this is a general baseline, for a human to confirm against applicable law.
 
-**Related:** REQ-ACCOUNTS, REQ-SCOPE
+**Related:** REQ-ACCOUNTS
 <!-- sdlc:auto:end narrative -->
 
 <!-- sdlc:auto:start summary -->

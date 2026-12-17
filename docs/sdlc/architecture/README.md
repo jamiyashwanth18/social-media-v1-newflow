@@ -5,57 +5,59 @@
 <!-- sdlc:auto:start narrative -->
 ## Overview
 
-### ARCH-COMP-WEB · approved · source: architecture:web_frontend
+### ARCH-SUMMARY · approved · source: architecture:summary
 
-React 19 single-page app serving both public and member-facing screens.
+Lightweight text-only social network built on React 19 SPA + FastAPI 0.115 JSON API + PostgreSQL 16 (RDS), all on AWS. SPA and API are on separate origins, so auth uses an opaque bearer session token rather than cookies.
 
-Public and member-facing SPA: registration/sign-in, composing and editing posts, profiles, home feed, explore timeline, likes, replies, notifications, reporting and the moderation queue. Stores the opaque session token and sends it as Authorization: Bearer on every API call. Reads the API base URL from VITE_API_BASE_URL.
+Members register, post short plain-text thoughts, follow others, like and reply, and get in-app notifications. Public posts, profiles, replies, and the explore timeline are readable by logged-out visitors. Admins/moderators handle a report queue, remove posts, and suspend accounts. Search and cache were removed from scope, so discovery is served by the explore timeline and all queries run directly against PostgreSQL.
 
-**Related:** REQ-ACCOUNTS, REQ-PROFILES, REQ-POSTS, REQ-FEEDS, REQ-LIKES-REPLIES, REQ-NOTIFICATIONS, REQ-MODERATION
+**Related:** REQ-STACK
 
-### ARCH-COMP-API · approved · source: architecture:api_backend
+### ARCH-COMP-WEB · approved · source: architecture:component:web_frontend
 
-Stateless FastAPI JSON API implementing all business logic and access control.
+React 19 SPA is the public- and member-facing client, covering registration, posting, profiles, feeds, likes, replies, notifications, reporting, and moderation queue views.
 
-Stateless JSON API implementing all business logic: auth and session issuance/revocation, password hashing, posts/replies/likes/follows, feed and explore queries, notifications, reporting, and moderation with role and owner checks. Enforces the ~500-char post limit and bio length.
+Stores the opaque session token and sends it as `Authorization: Bearer` on every API call. Reads the API base URL from `VITE_API_BASE_URL`.
 
-**Related:** REQ-ACCOUNTS, REQ-POSTS, REQ-FOLLOWING, REQ-FEEDS, REQ-LIKES-REPLIES, REQ-NOTIFICATIONS, REQ-MODERATION, NFR-006
+### ARCH-COMP-API · approved · source: architecture:component:api_backend
 
-### ARCH-COMP-DB · approved · source: architecture:database
+FastAPI 0.115 stateless JSON API implements all business logic: auth/session issuance and revocation, password hashing, posts/replies/likes/follows, feed and explore queries, notifications, reporting, and moderation with role and owner checks.
 
-Managed PostgreSQL 16 (AWS RDS) as the durable relational store for all entities.
+Enforces the ~500-character post limit and bio length. All endpoints are stateless; session state lives in PostgreSQL.
 
-Durable relational store for users, sessions, posts, replies, likes, follows, reports and notifications. Powers follow-based feed, explore timeline, follower/like counts and the report queue via SQL. Supports clean account/data deletion.
+### ARCH-COMP-DB · approved · source: architecture:component:database
 
-**Related:** REQ-POSTS, REQ-FOLLOWING, REQ-MODERATION, NFR-007
+PostgreSQL 16 on AWS RDS is the durable relational store for users, sessions, posts, replies, likes, follows, reports, and notifications.
 
-### ARCH-FLOW-AUTH · approved · source: architecture:critical-path:registration-signin
+Powers the follow-based feed, explore timeline, follower/like counts, and the report queue via SQL. Supports clean account/data deletion.
 
-Registration and sign-in use bearer-token sessions, with hashed passwords and generic sign-in errors.
+### ARCH-CP-AUTH · approved · source: architecture:critical-path:registration-and-signin
 
-A visitor registers with unique email/username, display name, bio and a password meeting the strength rule. The password is hashed before storage, a session is created and its opaque token is returned in the login/registration response body. Sign-in validates credentials with a generic error, refuses suspended accounts, and issues a session. Sign-out revokes the token.
+A visitor registers with unique email/username, display name, bio, and a password meeting the strength rule; the password is hashed before storage and a session token is returned in the response body.
 
-**Related:** NFR-001, NFR-002, NFR-003, NFR-005
+Sign-in validates credentials with a generic error, refuses suspended accounts, and issues a session. Sign-out revokes the token.
 
-### ARCH-FLOW-POST · approved · source: architecture:critical-path:create-post-feeds
+**Related:** US-001, US-002, US-003
 
-A new post is validated, stored, and immediately fanned out into the author's profile, explore timeline, and followers' home feeds.
+### ARCH-CP-POST · approved · source: architecture:critical-path:create-post-fanout
 
-A signed-in, non-suspended member submits plain text within the ~500-char limit. The API validates length and non-empty, stores the post, and it immediately becomes visible on the author profile, the explore timeline, and in followers' home feeds via SQL joins on the follows table.
+A signed-in, non-suspended member submits plain text within the ~500-char limit; the API validates length and non-emptiness, stores the post, and it becomes immediately visible on the author's profile, the explore timeline, and followers' home feeds.
 
-**Related:** REQ-POSTS, REQ-FEEDS, REQ-FOLLOWING
+Feed fan-out is query-time, via SQL joins on the `follows` table (no pre-computed fan-out/cache, matching the removal of Redis from scope).
 
-### ARCH-FLOW-MODERATION · approved · source: architecture:critical-path:report-review-moderate
+**Related:** US-007, US-013, US-014
 
-Reports are deduplicated into a queue; admins/moderators can remove posts or suspend authors.
+### ARCH-CP-MODERATION · approved · source: architecture:critical-path:report-review-moderate
 
-A member reports a post (deduplicated per reporter/post) which enters the queue. An admin/moderator opens the queue, removes a post (hiding it everywhere and resolving the report) or suspends the author, ending that author's sessions.
+A member reports a post (deduplicated per reporter/post), entering the moderation queue; an admin/moderator can remove the post (hiding it everywhere, resolving the report) or suspend the author (ending their sessions).
 
-**Related:** REQ-MODERATION, NFR-004, NFR-006
+Deduplication is per reporter/post pair. Suspension ends the author's active sessions immediately.
+
+**Related:** US-019, US-020, US-021, US-022
 
 ### ARCH-ENTITIES · approved · source: architecture:entities
 
-Eight relational entities back the full feature set: users, sessions, posts, replies, likes, follows, reports, notifications.
+Eight relational entities back the system: users, sessions, posts, replies, likes, follows, reports, and notifications.
 
 - users: id, email, username, display_name, bio, password_hash, role, status, created_at, deleted_at
 - sessions: id, user_id, token_hash, created_at, last_active_at, expires_at, revoked_at
@@ -66,34 +68,38 @@ Eight relational entities back the full feature set: users, sessions, posts, rep
 - reports: id, post_id, reporter_id, reason, status, created_at, resolved_at
 - notifications: id, recipient_id, actor_id, type, post_id, read_at, created_at
 
-**Related:** ARCH-COMP-DB
-
 ### ARCH-ENDPOINTS · approved · source: architecture:endpoints
 
-24 REST endpoints implement the full API surface, each mapped to the user story (and NFR) it satisfies.
+24 REST endpoints cover auth/session, account management, profiles, posts, feeds, follows, likes, replies, notifications, reporting, and moderation.
 
-POST /auth/register (US-001); POST /auth/login (US-002, NFR-005); POST /auth/logout (US-002, NFR-004); GET /auth/me; DELETE /account (US-003, NFR-007); GET /users/{username} (US-004, US-005); GET /users/{username}/posts (US-004); PATCH /account/profile (US-006); POST /posts (US-007); PATCH /posts/{id} (US-008, NFR-006); DELETE /posts/{id} (US-009, NFR-006); GET /posts/{id} (US-010); GET /feed/home (US-013); GET /feed/explore (US-014); POST /users/{id}/follow (US-011); DELETE /users/{id}/follow (US-012); POST /posts/{id}/like (US-015); DELETE /posts/{id}/like (US-015); POST /posts/{id}/replies (US-016); GET /posts/{id}/replies (US-010, US-016); DELETE /replies/{id} (US-017, NFR-006); GET /notifications (US-018); POST /notifications/read (US-018); POST /posts/{id}/report (US-019); GET /moderation/reports (US-020, NFR-006); POST /moderation/posts/{id}/remove (US-021); POST /moderation/users/{id}/suspend (US-022, NFR-004).
+Auth/account: POST /auth/register, POST /auth/login, POST /auth/logout, GET /auth/me, DELETE /account, PATCH /account/profile.
+Profiles: GET /users/{username}, GET /users/{username}/posts.
+Posts: POST /posts, PATCH /posts/{id}, DELETE /posts/{id}, GET /posts/{id}.
+Feeds: GET /feed/home, GET /feed/explore.
+Follows: POST /users/{id}/follow, DELETE /users/{id}/follow.
+Likes: POST /posts/{id}/like, DELETE /posts/{id}/like.
+Replies: POST /posts/{id}/replies, GET /posts/{id}/replies, DELETE /replies/{id}.
+Notifications: GET /notifications, POST /notifications/read.
+Moderation: POST /posts/{id}/report, GET /moderation/reports, POST /moderation/posts/{id}/remove, POST /moderation/users/{id}/suspend.
 
-**Related:** US-001, US-002, US-003, US-004, US-005, US-006, US-007, US-008, US-009, US-010, US-011, US-012, US-013, US-014, US-015, US-016, US-017, US-018, US-019, US-020, US-021, US-022, NFR-004, NFR-005, NFR-006, NFR-007
+**Related:** US-001, US-002, US-003, US-004, US-005, US-006, US-007, US-008, US-009, US-010, US-011, US-012, US-013, US-014, US-015, US-016, US-017, US-018, US-019, US-020, US-021, US-022
 
-### ARCH-DEPLOY-NODES · approved · source: architecture:deployment-nodes
+### ARCH-DEPLOY · approved · source: architecture:deployment-nodes
 
-Three deployment nodes: static SPA on S3/CloudFront, FastAPI on ECS Fargate or EC2 behind an ALB, and managed PostgreSQL on RDS.
+Three deployment nodes: a static SPA origin, an API origin, and a managed database.
 
-- Frontend Host (SPA origin): React static site served from S3 behind CloudFront, static build via Vite, served as static assets.
-- API Service (API origin): FastAPI on AWS (ECS Fargate or EC2 behind an Application Load Balancer), Python 3.12 with Uvicorn.
+- Frontend Host (SPA origin): React static site built with Vite, served from S3 behind CloudFront.
+- API Service (API origin): FastAPI on AWS, ECS Fargate or EC2 behind an Application Load Balancer, running Python 3.12 with Uvicorn.
 - Database: Amazon RDS for PostgreSQL 16.
-
-**Related:** ARCH-COMP-WEB, ARCH-COMP-API, ARCH-COMP-DB
 
 ### ARCH-TECH-DECISIONS · approved · source: architecture:technology-decisions
 
-Architecture confirms the approved stack (React, FastAPI, PostgreSQL, AWS) and records the alternatives considered.
+Architecture reaffirms the approved stack (React 19, FastAPI 0.115, PostgreSQL 16, AWS) and records the alternatives considered for each.
 
-- Frontend: React 19 (alternatives considered: Vue, Svelte) -- built as a Vite SPA served from its own origin.
-- Backend: FastAPI 0.115 (alternatives considered: Django REST Framework, Flask) -- concise routers with automatic OpenAPI docs and dependency-injection-based owner/role checks.
-- Database: PostgreSQL 16 (alternatives considered: MySQL, SQLite) -- relational model suits users/posts/replies/likes/follows/reports/notifications; supports cascading/anonymising deletes.
-- Cloud: AWS (alternatives considered: Google Cloud, Azure) -- hosts SPA (S3/CloudFront), API (Fargate/ALB) and managed PostgreSQL (RDS) with pay-as-you-go pricing and managed backups.
+- Frontend: React 19 (alternatives considered: Vue, Svelte) - Vite SPA served from its own origin; handles interactive feed/likes/replies/polled notifications and public pages readable by logged-out visitors.
+- Backend: FastAPI 0.115 (alternatives considered: Django REST Framework, Flask) - concise routers for the small action set, automatic OpenAPI docs, dependency injection for owner/role checks and session validation.
+- Database: PostgreSQL 16 (alternatives considered: MySQL, SQLite) - all data is relational; feed/explore/counts/report-queue are straightforward SQL; cascading/anonymising deletes satisfy account-deletion privacy need.
+- Cloud: AWS (alternatives considered: Google Cloud, Azure) - hosts SPA (S3/CloudFront), FastAPI (Fargate/ALB), and managed PostgreSQL (RDS) in one place with pay-as-you-go pricing and managed backups.
 
 **Related:** REQ-STACK
 <!-- sdlc:auto:end narrative -->
