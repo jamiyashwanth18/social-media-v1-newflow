@@ -117,3 +117,81 @@ def test_tc004_profile_and_posts_are_reachable_without_any_authentication(
     items = posts.json()["items"]
     ids = [item["id"] for item in items]
     assert ids == ["post-302", "post-301"]
+
+
+# US-006: edit my own profile details (AC-015, AC-016).
+#
+# These tests sign in as jordan_lee, the member the cases describe, through
+# `/auth/register` (the contract's only way to create one with a chosen username), then
+# exercise `PATCH /account/profile` and read the result back through the public
+# `GET /users/{username}` this story's PATCH is meant to change.
+
+
+def _register_jordan(client: TestClient) -> str:
+    """Registers jordan_lee with the cases' starting display name and bio, signs the
+    client in, and returns the session token."""
+    response = client.post(
+        "/auth/register",
+        json={
+            "email": f"jordan_lee-{uuid4().hex[:8]}@example.com",
+            "username": "jordan_lee",
+            "displayName": "Jordan Lee",
+            "bio": "Loves cycling and open source.",
+            "password": strong_password(),
+        },
+    )
+    assert response.status_code == 201, response.text
+    return response.json()["token"]
+
+
+def test_tc023_update_display_name_and_bio_and_confirm_they_appear_on_the_public_profile(
+    client: TestClient,
+) -> None:
+    tok = _register_jordan(client)
+    client.headers["Authorization"] = f"Bearer {tok}"
+
+    updated = client.patch(
+        "/account/profile",
+        json={
+            "displayName": "Jordan L. Lee",
+            "bio": "Full-stack developer, cyclist, and open source contributor.",
+        },
+    )
+    assert updated.status_code == 200, updated.text
+    body = updated.json()
+    assert body["displayName"] == "Jordan L. Lee"
+    assert body["bio"] == "Full-stack developer, cyclist, and open source contributor."
+
+    profile = client.get("/users/jordan_lee")
+    assert profile.status_code == 200, profile.text
+    profile_body = profile.json()
+    assert profile_body["displayName"] == "Jordan L. Lee"
+    assert profile_body["bio"] == "Full-stack developer, cyclist, and open source contributor."
+
+
+def test_tc024_reject_profile_edit_when_not_signed_in(client: TestClient) -> None:
+    assert "Authorization" not in client.headers
+
+    response = client.patch(
+        "/account/profile",
+        json={
+            "displayName": "Someone New",
+            "bio": "Trying to edit without signing in, no Authorization header sent",
+        },
+    )
+
+    assert response.status_code == 401, response.text
+
+
+def test_tc026_reject_a_bio_that_is_longer_than_the_allowed_length(client: TestClient) -> None:
+    tok = _register_jordan(client)
+    client.headers["Authorization"] = f"Bearer {tok}"
+    long_bio = "Lorem ipsum dolor sit amet " * 40  # well over 280 characters
+
+    response = client.patch("/account/profile", json={"bio": long_bio})
+
+    assert response.status_code == 422, response.text
+
+    profile = client.get("/users/jordan_lee")
+    assert profile.status_code == 200, profile.text
+    assert profile.json()["bio"] == "Loves cycling and open source."

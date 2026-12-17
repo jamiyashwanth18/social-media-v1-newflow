@@ -131,6 +131,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/account/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Profile
+         * @description AC-015: save the new display name and/or bio and return the updated profile.
+         *     AC-016: a bio over the allowed length is rejected (422) and nothing is saved.
+         *
+         *     The 422 for an oversized bio comes from `ProfileUpdateRequest`'s own
+         *     `max_length` (Pydantic validation, raised before this body runs); `BIO_TOO_LONG`
+         *     is declared on the route for the OpenAPI contract and covers the same case.
+         */
+        patch: operations["update_profile_account_profile_patch"];
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -268,6 +293,18 @@ export interface components {
             followersCount: number;
             /** Followingcount */
             followingCount: number;
+        };
+        /**
+         * ProfileUpdateRequest
+         * @description Body of `PATCH /account/profile` (AC-015): the display name and/or bio to save.
+         *     Both are optional so a caller can update just one; whichever is sent must still meet
+         *     its own length rule. A bio over the allowed length fails validation (422, AC-016).
+         */
+        ProfileUpdateRequest: {
+            /** Displayname */
+            displayName?: string | null;
+            /** Bio */
+            bio?: string | null;
         };
         /**
          * RegisterRequest
@@ -522,6 +559,44 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    update_profile_account_profile_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description That bio is too long. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

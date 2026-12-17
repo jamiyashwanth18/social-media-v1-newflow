@@ -40,3 +40,9 @@ USER_NOT_FOUND = HTTPException(
     status.HTTP_404_NOT_FOUND,
     "No member exists with this username.",
 )
+
+# AC-016: PATCH /account/profile with a bio longer than the allowed length.
+BIO_TOO_LONG = HTTPException(
+    status.HTTP_422_UNPROCESSABLE_ENTITY,
+    "That bio is too long.",
+)

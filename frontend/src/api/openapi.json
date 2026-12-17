@@ -244,6 +244,49 @@
         }
       }
     },
+    "/account/profile": {
+      "patch": {
+        "tags": [
+          "Account"
+        ],
+        "summary": "Update Profile",
+        "description": "AC-015: save the new display name and/or bio and return the updated profile.\nAC-016: a bio over the allowed length is rejected (422) and nothing is saved.\n\nThe 422 for an oversized bio comes from `ProfileUpdateRequest`'s own\n`max_length` (Pydantic validation, raised before this body runs); `BIO_TOO_LONG`\nis declared on the route for the OpenAPI contract and covers the same case.",
+        "operationId": "update_profile_account_profile_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "422": {
+            "description": "That bio is too long."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -478,6 +521,38 @@
         ],
         "title": "ProfileResponse",
         "description": "200 body of `GET /users/{username}` (AC-011, AC-012): the public profile anyone,\nsigned in or not, can see. Carries the follower/following counts `GET\n/users/{username}` also serves for US-005, even though this story does not show them."
+      },
+      "ProfileUpdateRequest": {
+        "properties": {
+          "displayName": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Displayname"
+          },
+          "bio": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 280
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bio"
+          }
+        },
+        "type": "object",
+        "title": "ProfileUpdateRequest",
+        "description": "Body of `PATCH /account/profile` (AC-015): the display name and/or bio to save.\nBoth are optional so a caller can update just one; whichever is sent must still meet\nits own length rule. A bio over the allowed length fails validation (422, AC-016)."
       },
       "RegisterRequest": {
         "properties": {

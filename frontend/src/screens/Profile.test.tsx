@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -7,13 +8,23 @@ import { apiError, apiOk } from "@/api/test-responses";
 import { clearSessionToken } from "@/lib/api";
 import Screen from "./Profile";
 
-vi.mock("@/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
+vi.mock("@/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn() } }));
 
 function renderScreen(username = "elinore") {
   return render(
     <MemoryRouter initialEntries={[`/profile/${username}`]}>
       <Routes>
         <Route path="/profile/:username" element={<Screen />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+function renderOwnProfile() {
+  return render(
+    <MemoryRouter initialEntries={["/profile"]}>
+      <Routes>
+        <Route path="/profile" element={<Screen />} />
       </Routes>
     </MemoryRouter>,
   );
@@ -105,5 +116,66 @@ describe("Profile screen", () => {
 
     expect(await screen.findByText("Elinore Vance")).toBeInTheDocument();
     expect(await screen.findByText("Something went wrong. Try again.")).toBeInTheDocument();
+  });
+
+  it("[AC-015] saves an updated display name and bio and shows the result", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.GET).mockImplementation((path) => {
+      if (path === "/auth/me")
+        return Promise.resolve(
+          apiOk({ id: "u-1", email: "elinore@example.com", username: "elinore", role: "member" }),
+        );
+      if (path === "/users/{username}") return Promise.resolve(apiOk(PROFILE));
+      return Promise.resolve(apiOk({ items: [], page: 1, hasMore: false }));
+    });
+    vi.mocked(api.PATCH).mockResolvedValue(
+      apiOk({
+        ...PROFILE,
+        displayName: "Elinore V.",
+        bio: "Sound editor and mixer in Lisbon.",
+      }),
+    );
+
+    renderOwnProfile();
+
+    expect(await screen.findByText("Elinore Vance")).toBeInTheDocument();
+    await user.click(screen.getByTestId("edit-profile-btn"));
+
+    const nameField = screen.getByTestId("display-name-input");
+    const bioField = screen.getByTestId("bio-input");
+    await user.clear(nameField);
+    await user.type(nameField, "Elinore V.");
+    await user.clear(bioField);
+    await user.type(bioField, "Sound editor and mixer in Lisbon.");
+    await user.click(screen.getByTestId("save-profile-btn"));
+
+    expect(await screen.findByText("Elinore V.")).toBeInTheDocument();
+    expect(await screen.findByText("Sound editor and mixer in Lisbon.")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByTestId("bio-input")).not.toBeInTheDocument();
+    });
+  });
+
+  it("[AC-016] shows the too-long-bio message and keeps the form open", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.GET).mockImplementation((path) => {
+      if (path === "/auth/me")
+        return Promise.resolve(
+          apiOk({ id: "u-1", email: "elinore@example.com", username: "elinore", role: "member" }),
+        );
+      if (path === "/users/{username}") return Promise.resolve(apiOk(PROFILE));
+      return Promise.resolve(apiOk({ items: [], page: 1, hasMore: false }));
+    });
+    vi.mocked(api.PATCH).mockResolvedValue(apiError({}, 422));
+
+    renderOwnProfile();
+
+    expect(await screen.findByText("Elinore Vance")).toBeInTheDocument();
+    await user.click(screen.getByTestId("edit-profile-btn"));
+    await user.type(screen.getByTestId("bio-input"), " ".repeat(1) + "x".repeat(300));
+    await user.click(screen.getByTestId("save-profile-btn"));
+
+    expect(await screen.findByText("That bio is too long.")).toBeInTheDocument();
+    expect(screen.getByTestId("bio-input")).toBeInTheDocument();
   });
 });

@@ -100,6 +100,16 @@ class ProfileResponse(ApiModel):
     following_count: int
 
 
+class ProfileUpdateRequest(ApiModel):
+    """Body of `PATCH /account/profile` (AC-015): the display name and/or bio to save.
+    Both are optional so a caller can update just one; whichever is sent must still meet
+    its own length rule. A bio over the allowed length fails validation (422, AC-016).
+    """
+
+    display_name: Annotated[str | None, Field(min_length=1, max_length=160)] = None
+    bio: Annotated[str | None, Field(max_length=280)] = None
+
+
 class PostSummary(ApiModel):
     """One post in a member's public post list (AC-011): just enough to show it in a feed."""
 

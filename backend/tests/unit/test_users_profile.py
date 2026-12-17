@@ -1,16 +1,21 @@
-"""US-004: public profile and post list logic (backend/app/routers/users.py)."""
+"""US-004: public profile and post list logic (backend/app/routers/users.py).
+US-006: editing one's own profile (backend/app/routers/account.py).
+"""
 
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
+from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.auth import USER_ROLE, hash_password
 from app.errors import USER_NOT_FOUND
 from app.models import Post, User
+from app.routers.account import update_profile
 from app.routers.users import get_profile, get_profile_posts
+from app.schemas import ProfileUpdateRequest
 
 
 def _make_user(db_session: Session, **overrides: object) -> User:
@@ -112,3 +117,41 @@ def test_pagination_reports_has_more_on_a_second_page(db_session: Session) -> No
     assert first_page.has_more is True
     assert len(second_page.items) == 5
     assert second_page.has_more is False
+
+
+def test_ac015_updates_display_name_and_bio_and_returns_the_profile(db_session: Session) -> None:
+    user = _make_user(db_session, username="jordan_lee", display_name="Jordan Lee")
+    body = ProfileUpdateRequest(
+        display_name="Jordan L. Lee",
+        bio="Full-stack developer, cyclist, and open source contributor.",
+    )
+
+    response = update_profile(body, user, db_session)
+
+    assert response.display_name == "Jordan L. Lee"
+    assert response.bio == "Full-stack developer, cyclist, and open source contributor."
+    assert user.display_name == "Jordan L. Lee"
+    assert user.bio == "Full-stack developer, cyclist, and open source contributor."
+
+
+def test_ac015_updating_only_the_bio_leaves_the_display_name_unchanged(
+    db_session: Session,
+) -> None:
+    user = _make_user(db_session, username="jordan_lee2", display_name="Jordan Lee")
+    body = ProfileUpdateRequest(bio="Loves cycling and open source.")
+
+    response = update_profile(body, user, db_session)
+
+    assert response.display_name == "Jordan Lee"
+    assert response.bio == "Loves cycling and open source."
+
+
+def test_ac016_rejects_a_bio_longer_than_the_allowed_length(db_session: Session) -> None:
+    user = _make_user(db_session, username="jordan_lee3", bio="Loves cycling and open source.")
+    too_long = "Lorem ipsum dolor sit amet " * 40
+
+    with pytest.raises(ValidationError):
+        ProfileUpdateRequest(bio=too_long)
+
+    # Nothing was saved: the model never reached the route body.
+    assert user.bio == "Loves cycling and open source."
