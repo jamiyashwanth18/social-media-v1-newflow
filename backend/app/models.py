@@ -1,6 +1,8 @@
 """SQLAlchemy models: one class per entity in the approved data model."""
 
-from sqlalchemy import String
+from datetime import datetime
+
+from sqlalchemy import Boolean, DateTime, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -10,6 +12,50 @@ class User(Base):
     __tablename__ = "users"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
-    email: Mapped[str] = mapped_column(String(255), nullable=False)
+    email: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
+    # Nullable: the scaffold's own seeded admin/smoke users (app/seed.py) are made
+    # with only an email and a password, so a profile a member fills in at
+    # registration (US-001) cannot be required at the column level.
+    username: Mapped[str | None] = mapped_column(String(50), nullable=True, unique=True)
+    display_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    bio: Mapped[str | None] = mapped_column(String(500), nullable=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(50), nullable=False)
+    # US-002, AC-005/NFR-005: a suspended account can no longer sign in. Another story
+    # sets this flag; sign-in and session validation only read it.
+    is_suspended: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+
+class UserSession(Base):
+    """US-002: one row per sign-in. Sign-out (AC-006/NFR-004) and idle expiry
+    (AC-007/NFR-003) are enforced against this table, not only against a bearer token,
+    so a session can be ended server-side.
+    """
+
+    __tablename__ = "sessions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    # The bearer token itself is never stored, only its hash: a leaked row cannot be
+    # replayed as a valid session.
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class Post(Base):
+    """A member's post (US-004). Field names follow the approved data model
+    (docs/sdlc/architecture/data-model.md#posts): `content` is the post's text,
+    `created_at` is the time it was published.
+    """
+
+    __tablename__ = "posts"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
+    author_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    content: Mapped[str] = mapped_column(String(500), nullable=False)
+    is_edited: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Soft delete: a removed post is excluded from the public list but keeps its row.
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

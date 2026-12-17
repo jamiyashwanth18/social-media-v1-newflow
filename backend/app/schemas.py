@@ -5,6 +5,11 @@ generated route returns until it has been implemented. Every model is an ApiMode
 so its JSON uses camelCase names (app/api_model.py).
 """
 
+from datetime import datetime
+from typing import Annotated
+
+from pydantic import EmailStr, Field
+
 from app.api_model import ApiModel
 
 
@@ -21,12 +26,93 @@ class StubResponse(ApiModel):
     detail: str = "Scaffolded from the approved API spec; no behaviour yet."
 
 
-class UserCreate(ApiModel):
-    email: str
-    role: str
+class MemberRead(ApiModel):
+    """A member's public profile: the shape `/auth/register` and `/auth/me` return.
 
+    Never carries the password or its hash (NFR-001): nothing here can leak it.
+    """
 
-class UserRead(ApiModel):
     id: str
-    email: str
+    email: EmailStr
+    username: str
+    display_name: str
+    bio: str
+
+
+class RegisterRequest(ApiModel):
+    """Everything AC-001 needs to open an account. Every field is required (AC-003):
+    an empty one fails validation rather than being stored as a blank.
+    """
+
+    email: EmailStr
+    username: Annotated[str, Field(min_length=1)]
+    display_name: Annotated[str, Field(min_length=1)]
+    bio: Annotated[str, Field(min_length=1)]
+    password: Annotated[str, Field(min_length=1)]
+
+
+class RegisterResponse(ApiModel):
+    """201 body of `/auth/register`: the new member and the session token that signs
+    them in (AC-001). No password, in any form, is ever in here.
+    """
+
+    user: MemberRead
+    token: str
+
+
+class LoginRequest(ApiModel):
+    """Everything POST /auth/login needs (AC-004). Both fields are required so a blank
+    one fails validation (422) before the generic invalid-credentials check (AC-005)."""
+
+    email: EmailStr
+    password: Annotated[str, Field(min_length=1)]
+
+
+class CurrentUser(ApiModel):
+    """The signed-in member: what GET /auth/me returns, and the `user` of a login
+    response. Never carries the password or its hash."""
+
+    id: str
+    email: EmailStr
+    # Optional: the scaffold's own seeded admin/smoke users (app/seed.py) have none.
+    username: str | None = None
     role: str
+
+
+class LoginResponse(ApiModel):
+    """200 body of POST /auth/login: the signed-in member and a session token
+    (AC-004)."""
+
+    user: CurrentUser
+    token: str
+
+
+class ProfileResponse(ApiModel):
+    """200 body of `GET /users/{username}` (AC-011, AC-012): the public profile anyone,
+    signed in or not, can see. Carries the follower/following counts `GET
+    /users/{username}` also serves for US-005, even though this story does not show them.
+    """
+
+    username: str
+    display_name: str
+    bio: str
+    followers_count: int
+    following_count: int
+
+
+class PostSummary(ApiModel):
+    """One post in a member's public post list (AC-011): just enough to show it in a feed."""
+
+    id: str
+    text: str
+    published_at: datetime
+
+
+class ProfilePostsResponse(ApiModel):
+    """200 body of `GET /users/{username}/posts` (AC-011, AC-012): a public member's posts,
+    newest first, one page at a time.
+    """
+
+    items: list[PostSummary]
+    page: int
+    has_more: bool

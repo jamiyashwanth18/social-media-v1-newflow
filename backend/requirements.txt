@@ -17,3 +17,8 @@ pytest>=8.3
 # back to show on the development dashboard.
 pytest-cov>=5.0
 ruff>=0.6
+
+# BEGIN QUORQ ARCHITECTURE PACKAGES
+email-validator>=2.0
+passlib>=1.7.4
+# END QUORQ ARCHITECTURE PACKAGES
