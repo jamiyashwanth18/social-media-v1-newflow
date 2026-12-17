@@ -15,7 +15,7 @@ from app.auth import USER_ROLE, hash_password
 from app.errors import USER_NOT_FOUND
 from app.models import Follow, Post, User
 from app.routers.account import update_profile
-from app.routers.users import follow_user, get_profile, get_profile_posts
+from app.routers.users import follow_user, get_profile, get_profile_posts, unfollow_user
 from app.schemas import ProfileUpdateRequest
 
 
@@ -161,6 +161,23 @@ def test_ac012_profile_endpoints_need_no_sign_in() -> None:
 
     assert "current_user" not in inspect.signature(get_profile).parameters
     assert "current_user" not in inspect.signature(get_profile_posts).parameters
+
+
+def test_ac024_profile_is_readable_without_signing_in(db_session: Session) -> None:
+    user = _make_user(db_session, username="maria_dev")
+
+    response = get_profile(user.username, db_session)
+
+    assert response.username == "maria_dev"
+    assert response.followers_count == 0
+    assert response.following_count == 0
+
+
+def test_ac025_following_a_member_requires_sign_in() -> None:
+    import inspect
+
+    assert "current_user" in str(inspect.signature(follow_user).parameters["current"])
+    assert "current_user" in str(inspect.signature(unfollow_user).parameters["current"])
 
 
 def test_pagination_reports_has_more_on_a_second_page(db_session: Session) -> None:

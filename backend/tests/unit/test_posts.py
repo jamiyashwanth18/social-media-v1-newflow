@@ -13,9 +13,11 @@ from app.auth import USER_ROLE, hash_password
 from app.models import Like, Post, User
 from app.routers.posts import (
     create_post,
+    create_reply,
     delete_post,
     get_post,
     like_post,
+    report_post,
     unlike_post,
     update_post,
 )
@@ -284,3 +286,38 @@ def test_ac035_get_post_shows_like_count_and_liked_by_viewer(db_session: Session
     assert liked_view.liked_by_viewer is True
     assert anon_view.like_count == 1
     assert anon_view.liked_by_viewer is False
+
+
+def test_ac024_reads_a_post_without_signing_in(db_session: Session) -> None:
+    owner = _make_user(db_session, username="maria_dev")
+    post = _make_post(db_session, owner, content="Hello world, excited to join!")
+
+    response = get_post(post.id, db_session, None)
+
+    assert response.text == "Hello world, excited to join!"
+    assert response.like_count == 0
+    assert response.liked_by_viewer is False
+
+
+def test_ac024_post_lookup_needs_no_sign_in() -> None:
+    import inspect
+
+    assert "current_user" not in inspect.signature(get_post).parameters
+
+
+def test_ac025_liking_a_post_requires_sign_in() -> None:
+    import inspect
+
+    assert "current_user" in str(inspect.signature(like_post).parameters["user"])
+
+
+def test_ac025_replying_to_a_post_requires_sign_in() -> None:
+    import inspect
+
+    assert "current_user" in str(inspect.signature(create_reply).parameters["user"])
+
+
+def test_ac025_reporting_a_post_requires_sign_in() -> None:
+    import inspect
+
+    assert "current_user" in str(inspect.signature(report_post).parameters["user"])

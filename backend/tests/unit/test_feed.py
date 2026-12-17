@@ -181,6 +181,12 @@ def test_ac034_second_page_shows_remaining_posts(db_session: Session) -> None:
     assert response.next_page is None
 
 
+def test_ac024_explore_feed_needs_no_sign_in() -> None:
+    import inspect
+
+    assert "current_user" not in inspect.signature(get_explore_feed).parameters
+
+
 def test_explore_excludes_removed_posts(db_session: Session) -> None:
     author = _make_user(db_session)
     now = datetime.now(UTC)
