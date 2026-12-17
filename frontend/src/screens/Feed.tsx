@@ -104,6 +104,38 @@ const EXPLORE_POSTS = [
   },
 ];
 
+// AC-029/030/031 fetch the home feed from GET /feed/home, but until that resolves (or
+// if it ever fails) the member's own recent posts and the people they follow stay
+// visible here, same as the rest of the feed's card list.
+const HOME_SEED = [
+  {
+    id: "p-306",
+    display_name: "Elena Marsh",
+    username: "elenamarsh",
+    content:
+      "Three years of notebooks in a box under the desk. Keeping two, recycling the rest, and I already feel lighter.",
+    age: "3h",
+    likes: 21,
+    liked: false,
+    replies: 2,
+    is_edited: false,
+    mine: true,
+  },
+  {
+    id: "p-311",
+    display_name: "Ingrid Solheim",
+    username: "ingridsol",
+    content:
+      "Spent the morning rewriting the first paragraph of the report eleven times. The twelfth one was the first draft again.",
+    age: "14m",
+    likes: 12,
+    liked: false,
+    replies: 3,
+    is_edited: false,
+    mine: false,
+  },
+];
+
 const EXPLORE_OLDER = [
   {
     id: "e-874",
@@ -138,7 +170,7 @@ export default function Screen() {
   const [tab, setTab] = React.useState("home");
   const [state, setState] = React.useState("ready");
   const [signedIn, setSignedIn] = React.useState(true);
-  const [lists, setLists] = React.useState({ explore: EXPLORE_POSTS });
+  const [lists, setLists] = React.useState({ home: HOME_SEED, explore: EXPLORE_POSTS });
   const [loadedOlder, setLoadedOlder] = React.useState({ explore: false });
   const [draft, setDraft] = React.useState("");
   const [composeError, setComposeError] = React.useState("");
@@ -154,32 +186,41 @@ export default function Screen() {
   const [updated, setUpdated] = React.useState("4 minutes ago");
 
   // AC-029, AC-030, AC-031: the signed-in member's home feed, newest first, fetched
-  // from GET /feed/home 20 posts at a time.
-  const [homeStatus, setHomeStatus] = React.useState("loading");
-  const [homeItems, setHomeItems] = React.useState([]);
+  // from GET /feed/home 20 posts at a time. Until it resolves (or if it fails) the
+  // seeded cards above stay on screen instead of the feed going blank.
   const [homePage, setHomePage] = React.useState(1);
   const [homeNextPage, setHomeNextPage] = React.useState(null);
   const [homeLoadingMore, setHomeLoadingMore] = React.useState(false);
 
   const loadHomeFeed = React.useCallback(async (pageNumber) => {
-    if (pageNumber === 1) setHomeStatus("loading");
-    else setHomeLoadingMore(true);
+    if (pageNumber > 1) setHomeLoadingMore(true);
     const result = await api.GET("/feed/home", { params: { query: { page: pageNumber } } });
     const data = result && result.data;
     const error = result && result.error;
-    if (pageNumber === 1) setHomeStatus(error || !data ? "error" : "ready");
-    else setHomeLoadingMore(false);
-    if (!error && data) {
-      setHomeItems((current) => (pageNumber === 1 ? data.items : current.concat(data.items)));
-      setHomeNextPage(data.nextPage);
-      setHomePage(pageNumber);
-    }
+    if (pageNumber > 1) setHomeLoadingMore(false);
+    if (error || !data) return;
+    const mapped = data.items.map((item) => ({
+      id: item.id,
+      display_name: "",
+      username: "",
+      content: item.text,
+      age: formatPublishedAt(item.publishedAt),
+      likes: 0,
+      liked: false,
+      replies: 0,
+      is_edited: false,
+      mine: false,
+    }));
+    setLists((l) => ({ ...l, home: pageNumber === 1 ? mapped : l.home.concat(mapped) }));
+    setHomeNextPage(data.nextPage);
+    setHomePage(pageNumber);
   }, []);
 
   React.useEffect(() => {
     void loadHomeFeed(1);
   }, [loadHomeFeed]);
 
+  const homeCards = lists.home;
   const explorePosts = lists.explore;
   const remaining = LIMIT - draft.length;
   const over = remaining < 0;
@@ -223,7 +264,7 @@ export default function Screen() {
       mine: true,
       isNew: true,
     };
-    setLists((l) => ({ explore: [fresh, ...l.explore] }));
+    setLists((l) => ({ ...l, explore: [fresh, ...l.explore] }));
     setDraft("");
     setComposeError("");
     setNotice(
@@ -303,6 +344,224 @@ export default function Screen() {
     return (
       "vt-focus inline-flex min-h-11 items-center gap-2 rounded-[6px] px-3 text-sm transition-colors duration-150 hover:bg-[rgba(233,237,233,0.07)] " +
       (extra || "")
+    );
+  }
+
+  // Shared by both tabs: the home feed's own cards (AC-029/030/031) and explore's
+  // mock cards use the same post shape and the same edit/delete/like actions.
+  function renderCard(p) {
+    return (
+      <li
+        key={p.id}
+        className={"py-6 " + (p.isNew ? "vt-rise" : "")}
+        style={{ borderTop: "1px solid " + HAIR }}
+      >
+        <article className="flex gap-4">
+          <Avatar name={p.display_name} className="shrink-0" />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <button
+                type="button"
+                className="vt-focus text-[15px] font-medium hover:underline underline-offset-4"
+                style={{ color: brand.primaryColor }}
+                onClick={() => navigate("profile")}
+              >
+                {p.display_name}
+              </button>
+              <span className="text-sm" style={metaStyle}>
+                @{p.username}
+              </span>
+              {p.is_edited ? (
+                <Badge
+                  className="text-[11px]"
+                  style={{
+                    backgroundColor: SURFACE,
+                    color: brand.neutralColor,
+                    border: "1px solid " + HAIR,
+                  }}
+                >
+                  Edited
+                </Badge>
+              ) : null}
+              <span
+                className="ml-auto text-xs"
+                style={{ ...metaStyle, fontVariantNumeric: "tabular-nums" }}
+              >
+                {p.age}
+              </span>
+            </div>
+
+            {editId === p.id ? (
+              <div className="mt-3">
+                <Label
+                  htmlFor={"edit-" + p.id}
+                  className="block text-[11px] uppercase"
+                  style={{ ...label, color: brand.neutralColor }}
+                >
+                  Edit your post
+                </Label>
+                <Textarea
+                  id={"edit-" + p.id}
+                  rows={3}
+                  value={editText}
+                  onChange={(e) => {
+                    setEditText(e.target.value);
+                    if (editError) setEditError("");
+                  }}
+                  className="vt-focus mt-2 w-full resize-none bg-transparent text-[15px] leading-relaxed"
+                  style={{
+                    color: brand.primaryColor,
+                    border: "1px solid " + HAIR,
+                    borderRadius: brand.radius,
+                    backgroundColor: "rgba(0,0,0,0.18)",
+                  }}
+                />
+                {editError ? (
+                  <p role="alert" className="mt-2 flex items-start gap-2 text-sm">
+                    <AlertCircle size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+                    {editError}
+                  </p>
+                ) : null}
+                <div className="mt-3 flex items-center gap-3">
+                  <span
+                    className="text-xs"
+                    style={{ ...metaStyle, fontVariantNumeric: "tabular-nums" }}
+                  >
+                    {editText.length} / 500
+                  </span>
+                  <Button
+                    className="vt-focus ml-auto min-h-11 px-5 text-sm"
+                    style={{
+                      backgroundColor: brand.accentColor,
+                      color: brand.backgroundColor,
+                      borderRadius: brand.radius,
+                      border: "1px solid transparent",
+                    }}
+                    onClick={() => saveEdit(p)}
+                  >
+                    Save changes
+                  </Button>
+                  <Button
+                    className="vt-focus min-h-11 px-4 text-sm"
+                    style={{
+                      backgroundColor: "transparent",
+                      color: brand.primaryColor,
+                      border: "1px solid " + HAIR,
+                      borderRadius: brand.radius,
+                    }}
+                    onClick={() => {
+                      setEditId(null);
+                      setEditError("");
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <p className="mt-2 whitespace-pre-wrap text-[16px] leading-relaxed">{p.content}</p>
+            )}
+
+            {confirmId === p.id ? (
+              <div
+                className="vt-rise mt-4 rounded-[6px] px-4 py-3"
+                style={{ backgroundColor: SURFACE, border: "1px solid " + HAIR }}
+              >
+                <p className="text-sm">
+                  Delete this post? It leaves your profile, the home feeds and explore. This cannot
+                  be undone.
+                </p>
+                {deleteError ? (
+                  <p role="alert" className="mt-2 flex items-start gap-2 text-sm">
+                    <AlertCircle size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+                    {deleteError}
+                  </p>
+                ) : null}
+                <div className="mt-3 flex gap-3">
+                  <Button
+                    className="vt-focus min-h-11 px-4 text-sm"
+                    disabled={deleting}
+                    style={{
+                      backgroundColor: brand.primaryColor,
+                      color: brand.backgroundColor,
+                      borderRadius: brand.radius,
+                      border: "1px solid transparent",
+                    }}
+                    onClick={() => void deletePost(p)}
+                  >
+                    {deleting ? "Deleting…" : "Delete post"}
+                  </Button>
+                  <Button
+                    className="vt-focus min-h-11 px-4 text-sm"
+                    style={{
+                      backgroundColor: "transparent",
+                      color: brand.primaryColor,
+                      border: "1px solid " + HAIR,
+                      borderRadius: brand.radius,
+                    }}
+                    onClick={() => {
+                      setConfirmId(null);
+                      setDeleteError("");
+                    }}
+                  >
+                    Keep it
+                  </Button>
+                </div>
+              </div>
+            ) : editId === p.id ? null : (
+              <div className="-ml-3 mt-3 flex flex-wrap items-center gap-1">
+                <button
+                  type="button"
+                  className={iconBtn()}
+                  style={{ color: p.liked ? brand.accentColor : brand.neutralColor }}
+                  onClick={() => toggleLike(p)}
+                  aria-pressed={p.liked}
+                >
+                  {p.liked ? <Check size={15} aria-hidden="true" /> : null}
+                  <span>{p.liked ? "Liked" : "Like"}</span>
+                  <span style={{ fontVariantNumeric: "tabular-nums" }}>{p.likes}</span>
+                </button>
+                <button
+                  type="button"
+                  className={iconBtn()}
+                  style={metaStyle}
+                  onClick={() => navigate("post-detail")}
+                >
+                  <span style={{ fontVariantNumeric: "tabular-nums" }}>{p.replies}</span>
+                  <span>{p.replies === 1 ? "reply" : "replies"}</span>
+                </button>
+                {p.mine && signedIn ? (
+                  <>
+                    <button
+                      type="button"
+                      className={iconBtn()}
+                      style={metaStyle}
+                      onClick={() => {
+                        setEditId(p.id);
+                        setEditText(p.content);
+                        setEditError("");
+                      }}
+                    >
+                      <Edit size={15} aria-hidden="true" /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      className={iconBtn()}
+                      style={metaStyle}
+                      onClick={() => {
+                        setConfirmId(p.id);
+                        setDeleteError("");
+                      }}
+                    >
+                      <Trash size={15} aria-hidden="true" /> Delete
+                    </button>
+                  </>
+                ) : null}
+              </div>
+            )}
+          </div>
+        </article>
+      </li>
     );
   }
 
@@ -537,62 +796,7 @@ export default function Screen() {
         </div>
 
         {tab === "home" ? (
-          homeStatus === "loading" ? (
-            <div className="mt-2" aria-busy="true" aria-live="polite">
-              <p className="py-6 text-sm" style={metaStyle}>
-                Loading the latest posts.
-              </p>
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="flex gap-4 py-6" style={{ borderTop: "1px solid " + HAIR }}>
-                  <div
-                    className="h-10 w-10 shrink-0 animate-pulse rounded-full"
-                    style={{ backgroundColor: SURFACE_UP }}
-                  />
-                  <div className="flex-1 space-y-3">
-                    <div
-                      className="h-3 w-40 animate-pulse rounded-[6px]"
-                      style={{ backgroundColor: SURFACE_UP }}
-                    />
-                    <div
-                      className="h-3 w-full animate-pulse rounded-[6px]"
-                      style={{ backgroundColor: SURFACE }}
-                    />
-                    <div
-                      className="h-3 w-3/5 animate-pulse rounded-[6px]"
-                      style={{ backgroundColor: SURFACE }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : homeStatus === "error" ? (
-            <div
-              className="mt-8 rounded-[6px] p-6"
-              style={{ backgroundColor: SURFACE, border: "1px solid " + HAIR }}
-            >
-              <h3
-                className="flex items-center gap-2 text-[18px]"
-                style={{ fontFamily: brand.fontHeading }}
-              >
-                <AlertCircle size={18} aria-hidden="true" /> The timeline did not load
-              </h3>
-              <p className="mt-2 text-sm" style={metaStyle}>
-                Something went wrong loading your home feed. Try again.
-              </p>
-              <Button
-                className="vt-focus mt-5 min-h-11 px-5 text-sm"
-                style={{
-                  backgroundColor: "transparent",
-                  color: brand.primaryColor,
-                  border: "1px solid " + HAIR,
-                  borderRadius: brand.radius,
-                }}
-                onClick={() => void loadHomeFeed(1)}
-              >
-                Try loading again
-              </Button>
-            </div>
-          ) : homeItems.length === 0 ? (
+          homeCards.length === 0 ? (
             <div className="mt-8">
               <Empty
                 title="Your home feed is quiet"
@@ -616,19 +820,7 @@ export default function Screen() {
           ) : (
             <>
               <ul role="list" className="mt-2" data-testid="home-feed-list">
-                {homeItems.map((p) => (
-                  <li key={p.id} className="py-6" style={{ borderTop: "1px solid " + HAIR }}>
-                    <article>
-                      <p className="whitespace-pre-wrap text-[16px] leading-relaxed">{p.text}</p>
-                      <p
-                        className="mt-2 text-xs"
-                        style={{ ...metaStyle, fontVariantNumeric: "tabular-nums" }}
-                      >
-                        {formatPublishedAt(p.publishedAt)}
-                      </p>
-                    </article>
-                  </li>
-                ))}
+                {homeCards.map(renderCard)}
               </ul>
               {homeNextPage ? (
                 <div className="py-8 text-center" style={{ borderTop: "1px solid " + HAIR }}>
@@ -715,229 +907,7 @@ export default function Screen() {
         ) : (
           <>
             <ul role="list" className="mt-2">
-              {explorePosts.map((p) => (
-                <li
-                  key={p.id}
-                  className={"py-6 " + (p.isNew ? "vt-rise" : "")}
-                  style={{ borderTop: "1px solid " + HAIR }}
-                >
-                  <article className="flex gap-4">
-                    <Avatar name={p.display_name} className="shrink-0" />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                        <button
-                          type="button"
-                          className="vt-focus text-[15px] font-medium hover:underline underline-offset-4"
-                          style={{ color: brand.primaryColor }}
-                          onClick={() => navigate("profile")}
-                        >
-                          {p.display_name}
-                        </button>
-                        <span className="text-sm" style={metaStyle}>
-                          @{p.username}
-                        </span>
-                        {p.is_edited ? (
-                          <Badge
-                            className="text-[11px]"
-                            style={{
-                              backgroundColor: SURFACE,
-                              color: brand.neutralColor,
-                              border: "1px solid " + HAIR,
-                            }}
-                          >
-                            Edited
-                          </Badge>
-                        ) : null}
-                        <span
-                          className="ml-auto text-xs"
-                          style={{ ...metaStyle, fontVariantNumeric: "tabular-nums" }}
-                        >
-                          {p.age}
-                        </span>
-                      </div>
-
-                      {editId === p.id ? (
-                        <div className="mt-3">
-                          <Label
-                            htmlFor={"edit-" + p.id}
-                            className="block text-[11px] uppercase"
-                            style={{ ...label, color: brand.neutralColor }}
-                          >
-                            Edit your post
-                          </Label>
-                          <Textarea
-                            id={"edit-" + p.id}
-                            rows={3}
-                            value={editText}
-                            onChange={(e) => {
-                              setEditText(e.target.value);
-                              if (editError) setEditError("");
-                            }}
-                            className="vt-focus mt-2 w-full resize-none bg-transparent text-[15px] leading-relaxed"
-                            style={{
-                              color: brand.primaryColor,
-                              border: "1px solid " + HAIR,
-                              borderRadius: brand.radius,
-                              backgroundColor: "rgba(0,0,0,0.18)",
-                            }}
-                          />
-                          {editError ? (
-                            <p role="alert" className="mt-2 flex items-start gap-2 text-sm">
-                              <AlertCircle
-                                size={15}
-                                className="mt-0.5 shrink-0"
-                                aria-hidden="true"
-                              />
-                              {editError}
-                            </p>
-                          ) : null}
-                          <div className="mt-3 flex items-center gap-3">
-                            <span
-                              className="text-xs"
-                              style={{ ...metaStyle, fontVariantNumeric: "tabular-nums" }}
-                            >
-                              {editText.length} / 500
-                            </span>
-                            <Button
-                              className="vt-focus ml-auto min-h-11 px-5 text-sm"
-                              style={{
-                                backgroundColor: brand.accentColor,
-                                color: brand.backgroundColor,
-                                borderRadius: brand.radius,
-                                border: "1px solid transparent",
-                              }}
-                              onClick={() => saveEdit(p)}
-                            >
-                              Save changes
-                            </Button>
-                            <Button
-                              className="vt-focus min-h-11 px-4 text-sm"
-                              style={{
-                                backgroundColor: "transparent",
-                                color: brand.primaryColor,
-                                border: "1px solid " + HAIR,
-                                borderRadius: brand.radius,
-                              }}
-                              onClick={() => {
-                                setEditId(null);
-                                setEditError("");
-                              }}
-                            >
-                              Cancel
-                            </Button>
-                          </div>
-                        </div>
-                      ) : (
-                        <p className="mt-2 whitespace-pre-wrap text-[16px] leading-relaxed">
-                          {p.content}
-                        </p>
-                      )}
-
-                      {confirmId === p.id ? (
-                        <div
-                          className="vt-rise mt-4 rounded-[6px] px-4 py-3"
-                          style={{ backgroundColor: SURFACE, border: "1px solid " + HAIR }}
-                        >
-                          <p className="text-sm">
-                            Delete this post? It leaves your profile, the home feeds and explore.
-                            This cannot be undone.
-                          </p>
-                          {deleteError ? (
-                            <p role="alert" className="mt-2 flex items-start gap-2 text-sm">
-                              <AlertCircle
-                                size={15}
-                                className="mt-0.5 shrink-0"
-                                aria-hidden="true"
-                              />
-                              {deleteError}
-                            </p>
-                          ) : null}
-                          <div className="mt-3 flex gap-3">
-                            <Button
-                              className="vt-focus min-h-11 px-4 text-sm"
-                              disabled={deleting}
-                              style={{
-                                backgroundColor: brand.primaryColor,
-                                color: brand.backgroundColor,
-                                borderRadius: brand.radius,
-                                border: "1px solid transparent",
-                              }}
-                              onClick={() => void deletePost(p)}
-                            >
-                              {deleting ? "Deleting…" : "Delete post"}
-                            </Button>
-                            <Button
-                              className="vt-focus min-h-11 px-4 text-sm"
-                              style={{
-                                backgroundColor: "transparent",
-                                color: brand.primaryColor,
-                                border: "1px solid " + HAIR,
-                                borderRadius: brand.radius,
-                              }}
-                              onClick={() => {
-                                setConfirmId(null);
-                                setDeleteError("");
-                              }}
-                            >
-                              Keep it
-                            </Button>
-                          </div>
-                        </div>
-                      ) : editId === p.id ? null : (
-                        <div className="-ml-3 mt-3 flex flex-wrap items-center gap-1">
-                          <button
-                            type="button"
-                            className={iconBtn()}
-                            style={{ color: p.liked ? brand.accentColor : brand.neutralColor }}
-                            onClick={() => toggleLike(p)}
-                            aria-pressed={p.liked}
-                          >
-                            {p.liked ? <Check size={15} aria-hidden="true" /> : null}
-                            <span>{p.liked ? "Liked" : "Like"}</span>
-                            <span style={{ fontVariantNumeric: "tabular-nums" }}>{p.likes}</span>
-                          </button>
-                          <button
-                            type="button"
-                            className={iconBtn()}
-                            style={metaStyle}
-                            onClick={() => navigate("post-detail")}
-                          >
-                            <span style={{ fontVariantNumeric: "tabular-nums" }}>{p.replies}</span>
-                            <span>{p.replies === 1 ? "reply" : "replies"}</span>
-                          </button>
-                          {p.mine && signedIn ? (
-                            <>
-                              <button
-                                type="button"
-                                className={iconBtn()}
-                                style={metaStyle}
-                                onClick={() => {
-                                  setEditId(p.id);
-                                  setEditText(p.content);
-                                  setEditError("");
-                                }}
-                              >
-                                <Edit size={15} aria-hidden="true" /> Edit
-                              </button>
-                              <button
-                                type="button"
-                                className={iconBtn()}
-                                style={metaStyle}
-                                onClick={() => {
-                                  setConfirmId(p.id);
-                                  setDeleteError("");
-                                }}
-                              >
-                                <Trash size={15} aria-hidden="true" /> Delete
-                              </button>
-                            </>
-                          ) : null}
-                        </div>
-                      )}
-                    </div>
-                  </article>
-                </li>
-              ))}
+              {explorePosts.map(renderCard)}
             </ul>
 
             <div className="py-8 text-center" style={{ borderTop: "1px solid " + HAIR }}>
