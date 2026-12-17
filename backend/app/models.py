@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -59,3 +59,18 @@ class Post(Base):
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Soft delete: a removed post is excluded from the public list but keeps its row.
     removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class Follow(Base):
+    """US-011: one row per "follower follows followed" relationship (AC-026). A unique
+    constraint on the pair keeps a repeated follow attempt from creating a duplicate
+    (AC-026) instead of a second row the caller never asked for.
+    """
+
+    __tablename__ = "follows"
+    __table_args__ = (UniqueConstraint("follower_id", "followed_id", name="uq_follows_pair"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
+    follower_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    followed_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

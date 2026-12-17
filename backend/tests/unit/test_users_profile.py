@@ -1,16 +1,22 @@
-"""US-004: public profile and post list logic (backend/app/routers/users.py)."""
+"""US-004: public profile and post list logic (backend/app/routers/users.py).
+US-006: editing one's own profile (backend/app/routers/account.py).
+"""
 
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
+from pydantic import ValidationError
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth import USER_ROLE, hash_password
 from app.errors import USER_NOT_FOUND
-from app.models import Post, User
-from app.routers.users import get_profile, get_profile_posts
+from app.models import Follow, Post, User
+from app.routers.account import update_profile
+from app.routers.users import follow_user, get_profile, get_profile_posts
+from app.schemas import ProfileUpdateRequest
 
 
 def _make_user(db_session: Session, **overrides: object) -> User:
@@ -90,6 +96,64 @@ def test_ac011_excludes_removed_posts(db_session: Session) -> None:
     assert [item.id for item in response.items] == [kept.id]
 
 
+def test_ac013_shows_follower_count_of_three_and_following_count_of_two(
+    db_session: Session,
+) -> None:
+    member = _make_user(db_session, username="nina_dev")
+    followers = [_make_user(db_session) for _ in range(3)]
+    followed = [_make_user(db_session) for _ in range(2)]
+    for other in followers:
+        follow_user(member.id, other, db_session)
+    for other in followed:
+        follow_user(other.id, member, db_session)
+
+    response = get_profile(member.username, db_session)
+
+    assert response.followers_count == 3
+    assert response.following_count == 2
+
+
+def test_ac013_shows_zero_counts_with_no_relationships(db_session: Session) -> None:
+    member = _make_user(db_session, username="zara_q")
+
+    response = get_profile(member.username, db_session)
+
+    assert response.followers_count == 0
+    assert response.following_count == 0
+
+
+def test_ac014_follower_count_reflects_a_new_follow_on_reload(db_session: Session) -> None:
+    member = _make_user(db_session, username="reload_target")
+    other = _make_user(db_session, username="reload_follower")
+
+    before = get_profile(member.username, db_session)
+    assert before.followers_count == 0
+
+    follow_user(member.id, other, db_session)
+
+    after = get_profile(member.username, db_session)
+    assert after.followers_count == 1
+
+
+def test_ac014_counts_are_recomputed_from_current_follow_rows(db_session: Session) -> None:
+    member = _make_user(db_session, username="reload_target2")
+    other = _make_user(db_session, username="reload_follower2")
+    follow = follow_user(member.id, other, db_session)
+    assert get_profile(member.username, db_session).followers_count == 1
+
+    # Simulate an unfollow by removing the row directly: the profile recomputes from
+    # the follows table rather than from any stored/cached count.
+    row = db_session.scalars(
+        select(Follow).where(Follow.follower_id == other.id, Follow.followed_id == member.id)
+    ).first()
+    db_session.delete(row)
+    db_session.flush()
+
+    after = get_profile(member.username, db_session)
+    assert after.followers_count == 0
+    assert follow.followed_user_id == member.id
+
+
 def test_ac012_profile_endpoints_need_no_sign_in() -> None:
     """AC-012: both routes take no `current_user` dependency, so a logged-out visitor
     reaches the same code a signed-in member does."""
@@ -112,3 +176,41 @@ def test_pagination_reports_has_more_on_a_second_page(db_session: Session) -> No
     assert first_page.has_more is True
     assert len(second_page.items) == 5
     assert second_page.has_more is False
+
+
+def test_ac015_updates_display_name_and_bio_and_returns_the_profile(db_session: Session) -> None:
+    user = _make_user(db_session, username="jordan_lee", display_name="Jordan Lee")
+    body = ProfileUpdateRequest(
+        display_name="Jordan L. Lee",
+        bio="Full-stack developer, cyclist, and open source contributor.",
+    )
+
+    response = update_profile(body, user, db_session)
+
+    assert response.display_name == "Jordan L. Lee"
+    assert response.bio == "Full-stack developer, cyclist, and open source contributor."
+    assert user.display_name == "Jordan L. Lee"
+    assert user.bio == "Full-stack developer, cyclist, and open source contributor."
+
+
+def test_ac015_updating_only_the_bio_leaves_the_display_name_unchanged(
+    db_session: Session,
+) -> None:
+    user = _make_user(db_session, username="jordan_lee2", display_name="Jordan Lee")
+    body = ProfileUpdateRequest(bio="Loves cycling and open source.")
+
+    response = update_profile(body, user, db_session)
+
+    assert response.display_name == "Jordan Lee"
+    assert response.bio == "Loves cycling and open source."
+
+
+def test_ac016_rejects_a_bio_longer_than_the_allowed_length(db_session: Session) -> None:
+    user = _make_user(db_session, username="jordan_lee3", bio="Loves cycling and open source.")
+    too_long = "Lorem ipsum dolor sit amet " * 40
+
+    with pytest.raises(ValidationError):
+        ProfileUpdateRequest(bio=too_long)
+
+    # Nothing was saved: the model never reached the route body.
+    assert user.bio == "Loves cycling and open source."

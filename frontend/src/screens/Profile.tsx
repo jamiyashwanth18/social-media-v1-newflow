@@ -1,9 +1,10 @@
 import React from "react";
 import { useParams } from "react-router-dom";
 
-import { Avatar, Button, Empty } from "@/lib/ui";
+import { Avatar, Button, Empty, Input, Label, Textarea } from "@/lib/ui";
 import { brand } from "@/lib/brand";
 import { api } from "@/api/client";
+import { getSessionToken } from "@/lib/api";
 import type { components } from "@/api/schema";
 
 type ProfileResponse = components["schemas"]["ProfileResponse"];
@@ -12,16 +13,24 @@ type PostSummary = components["schemas"]["PostSummary"];
 const HAIR = "rgba(255,255,255,0.10)";
 const SURFACE = "rgba(255,255,255,0.035)";
 
+// AC-017: a published post shows the time it was created, not only its date.
 function formatPostDate(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
 // US-004: a member's public profile, with their posts. Nothing here requires sign-in
 // (AC-012): the screen calls only the two public endpoints, with no auth-only data.
+//
+// US-006: when the route carries no :username (the "Profile" link in the side menu),
+// this is the signed-in member's own profile settings (AC-015, AC-016): the display
+// name and bio become editable, and saving calls PATCH /account/profile.
 export default function Screen() {
-  const { username } = useParams<{ username: string }>();
+  const { username: routeUsername } = useParams<{ username: string }>();
+  const isOwnProfile = !routeUsername;
+
+  const [username, setUsername] = React.useState<string | undefined>(routeUsername);
 
   const [profile, setProfile] = React.useState<ProfileResponse | null>(null);
   const [profileLoading, setProfileLoading] = React.useState(true);
@@ -33,6 +42,20 @@ export default function Screen() {
   const [postsLoading, setPostsLoading] = React.useState(true);
   const [postsLoadingMore, setPostsLoadingMore] = React.useState(false);
   const [postsError, setPostsError] = React.useState("");
+
+  const [editing, setEditing] = React.useState(false);
+  const [displayNameInput, setDisplayNameInput] = React.useState("");
+  const [bioInput, setBioInput] = React.useState("");
+  const [saving, setSaving] = React.useState(false);
+  const [saveError, setSaveError] = React.useState("");
+
+  // AC-027: the follow control is hidden on the signed-in member's own profile, so we
+  // need to know who is signed in. A signed-out visitor (AC-012) has no session token,
+  // so `currentUsername` stays null and the control never shows.
+  const [currentUsername, setCurrentUsername] = React.useState<string | null>(null);
+  const [following, setFollowing] = React.useState(false);
+  const [followPending, setFollowPending] = React.useState(false);
+  const [followError, setFollowError] = React.useState("");
 
   const loadProfile = React.useCallback(async (name: string) => {
     setProfileLoading(true);
@@ -51,6 +74,8 @@ export default function Screen() {
       return;
     }
     setProfile(data);
+    setDisplayNameInput(data.displayName);
+    setBioInput(data.bio);
   }, []);
 
   const loadPosts = React.useCallback(async (name: string, pageNumber: number) => {
@@ -77,16 +102,123 @@ export default function Screen() {
   }, []);
 
   React.useEffect(() => {
-    if (!username) {
-      setProfileLoading(false);
-      setPostsLoading(false);
-      setProfileError("Open a member's profile from their username.");
+    let cancelled = false;
+
+    async function run() {
+      if (routeUsername) {
+        setUsername(routeUsername);
+        setPage(1);
+        setFollowing(false);
+        setFollowError("");
+        void loadProfile(routeUsername);
+        void loadPosts(routeUsername, 1);
+
+        if (!getSessionToken()) {
+          setCurrentUsername(null);
+          return;
+        }
+        const { data: me } = await api.GET("/auth/me");
+        if (!cancelled) setCurrentUsername(me?.username ?? null);
+        return;
+      }
+
+      setProfileLoading(true);
+      setPostsLoading(true);
+      const { data, error } = await api.GET("/auth/me");
+      if (cancelled) return;
+      if (error || !data || !data.username) {
+        setProfileLoading(false);
+        setPostsLoading(false);
+        setProfileError("Something went wrong. Try again.");
+        return;
+      }
+      setUsername(data.username);
+      setCurrentUsername(data.username);
+      setPage(1);
+      void loadProfile(data.username);
+      void loadPosts(data.username, 1);
+    }
+
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [routeUsername, loadProfile, loadPosts]);
+
+  function startEditing() {
+    if (!profile) return;
+    setDisplayNameInput(profile.displayName);
+    setBioInput(profile.bio);
+    setSaveError("");
+    setEditing(true);
+  }
+
+  function cancelEditing() {
+    if (profile) {
+      setDisplayNameInput(profile.displayName);
+      setBioInput(profile.bio);
+    }
+    setSaveError("");
+    setEditing(false);
+  }
+
+  async function handleSave(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    setSaveError("");
+    const { data, error, response } = await api.PATCH("/account/profile", {
+      body: { displayName: displayNameInput, bio: bioInput },
+    });
+    setSaving(false);
+    if (error || !data) {
+      setSaveError(
+        response.status === 422 ? "That bio is too long." : "Something went wrong. Try again.",
+      );
       return;
     }
-    setPage(1);
-    void loadProfile(username);
-    void loadPosts(username, 1);
-  }, [username, loadProfile, loadPosts]);
+    setProfile(data);
+    setDisplayNameInput(data.displayName);
+    setBioInput(data.bio);
+    setEditing(false);
+  }
+
+  const handleFollow = React.useCallback(async () => {
+    if (!profile) return;
+    setFollowPending(true);
+    setFollowError("");
+    const { data, error } = await api.POST("/users/{id}/follow", {
+      params: { path: { id: profile.username } },
+    });
+    setFollowPending(false);
+    if (error || !data) {
+      setFollowError("Something went wrong. Try again.");
+      return;
+    }
+    setFollowing(true);
+    setProfile((current) =>
+      current ? { ...current, followersCount: current.followersCount + 1 } : current,
+    );
+  }, [profile]);
+
+  // AC-028: unfollow a member currently followed. Their follower count decreases by
+  // one and the control goes back to showing "Follow".
+  const handleUnfollow = React.useCallback(async () => {
+    if (!profile) return;
+    setFollowPending(true);
+    setFollowError("");
+    const { error } = await api.DELETE("/users/{id}/follow", {
+      params: { path: { id: profile.username } },
+    });
+    setFollowPending(false);
+    if (error) {
+      setFollowError("Something went wrong. Try again.");
+      return;
+    }
+    setFollowing(false);
+    setProfile((current) =>
+      current ? { ...current, followersCount: current.followersCount - 1 } : current,
+    );
+  }, [profile]);
 
   const panel = {
     backgroundColor: SURFACE,
@@ -115,17 +247,93 @@ export default function Screen() {
         <div className="mx-auto max-w-2xl">
           <header className="flex items-start gap-4">
             <Avatar name={profile.displayName} className="h-14 w-14" />
-            <div>
+            <div className="flex-1">
               <h1 className="text-[34px] leading-tight" style={{ fontFamily: brand.fontHeading }}>
                 {profile.displayName}
               </h1>
               <p className="mt-1 text-sm" style={{ color: brand.accentColor }}>
                 @{profile.username}
               </p>
+              <p data-testid="followers-count" className="mt-1 text-sm">
+                {profile.followersCount} followers
+              </p>
+              <p data-testid="following-count" className="mt-1 text-sm">
+                {profile.followingCount} following
+              </p>
             </div>
+            {isOwnProfile && !editing ? (
+              <Button variant="secondary" data-testid="edit-profile-btn" onClick={startEditing}>
+                Edit profile
+              </Button>
+            ) : null}
+            {!isOwnProfile && currentUsername && currentUsername !== profile.username ? (
+              <Button
+                data-testid="follow-btn"
+                className="ml-auto"
+                disabled={followPending}
+                onClick={() => void (following ? handleUnfollow() : handleFollow())}
+              >
+                {following ? "Following" : "Follow"}
+              </Button>
+            ) : null}
           </header>
 
-          <p className="mt-5 max-w-2xl text-base leading-relaxed">{profile.bio}</p>
+          {followError ? (
+            <p role="alert" className="mt-2 text-sm">
+              {followError}
+            </p>
+          ) : null}
+
+          {isOwnProfile && editing ? (
+            <form
+              className="mt-5 max-w-2xl"
+              style={panel}
+              onSubmit={(event) => void handleSave(event)}
+            >
+              <div className="p-6">
+                <div>
+                  <Label htmlFor="display-name-input">Display name</Label>
+                  <Input
+                    id="display-name-input"
+                    data-testid="display-name-input"
+                    value={displayNameInput}
+                    onChange={(event) => setDisplayNameInput(event.target.value)}
+                    className="mt-1"
+                  />
+                </div>
+                <div className="mt-4">
+                  <Label htmlFor="bio-input">Bio</Label>
+                  <Textarea
+                    id="bio-input"
+                    data-testid="bio-input"
+                    value={bioInput}
+                    onChange={(event) => setBioInput(event.target.value)}
+                    className="mt-1"
+                  />
+                </div>
+                {saveError ? (
+                  <p role="alert" data-testid="profile-save-error" className="mt-3 text-sm">
+                    {saveError}
+                  </p>
+                ) : null}
+                <div className="mt-4 flex gap-2">
+                  <Button type="submit" data-testid="save-profile-btn" disabled={saving}>
+                    {saving ? "Saving…" : "Save"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={cancelEditing}
+                    disabled={saving}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            </form>
+          ) : (
+            <p className="mt-5 max-w-2xl text-base leading-relaxed">{profile.bio}</p>
+          )}
 
           <section className="mt-8" aria-labelledby="posts-h">
             <h2 id="posts-h" className="text-xl" style={{ fontFamily: brand.fontHeading }}>

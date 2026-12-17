@@ -100,12 +100,47 @@ class ProfileResponse(ApiModel):
     following_count: int
 
 
+class ProfileUpdateRequest(ApiModel):
+    """Body of `PATCH /account/profile` (AC-015): the display name and/or bio to save.
+    Both are optional so a caller can update just one; whichever is sent must still meet
+    its own length rule. A bio over the allowed length fails validation (422, AC-016).
+    """
+
+    display_name: Annotated[str | None, Field(min_length=1, max_length=160)] = None
+    bio: Annotated[str | None, Field(max_length=280)] = None
+
+
+class PostCreateRequest(ApiModel):
+    """Everything POST /posts needs (AC-017). `text` is required and capped at the
+    ~500-character limit (AC-018); a blank value fails validation rather than being
+    stored as an empty post (AC-019)."""
+
+    text: Annotated[str, Field(min_length=1, max_length=500)]
+
+
 class PostSummary(ApiModel):
-    """One post in a member's public post list (AC-011): just enough to show it in a feed."""
+    """One post in a member's public post list (AC-011): just enough to show it in a feed.
+
+    Also the 201 body of `POST /posts` (AC-017): the published post, with its text and
+    the time it was created.
+    """
 
     id: str
     text: str
     published_at: datetime
+
+
+class PostDetailResponse(ApiModel):
+    """200 body of `GET /posts/{id}` (US-010): a single public post, with its like
+    count and whether the caller liked it. `liked_by_viewer` is always `false` for a
+    signed-out caller, since there is no one to have liked it.
+    """
+
+    id: str
+    text: str
+    published_at: datetime
+    like_count: int
+    liked_by_viewer: bool
 
 
 class ProfilePostsResponse(ApiModel):
@@ -116,3 +151,12 @@ class ProfilePostsResponse(ApiModel):
     items: list[PostSummary]
     page: int
     has_more: bool
+
+
+class FollowResponse(ApiModel):
+    """201 body of `POST /users/{id}/follow` (AC-026): confirms who is now followed.
+    The follower and following counts themselves are read back from `GET
+    /users/{username}`, so this does not repeat them.
+    """
+
+    followed_user_id: str

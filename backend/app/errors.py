@@ -40,3 +40,27 @@ USER_NOT_FOUND = HTTPException(
     status.HTTP_404_NOT_FOUND,
     "No member exists with this username.",
 )
+
+# AC-016: PATCH /account/profile with a bio longer than the allowed length.
+BIO_TOO_LONG = HTTPException(
+    status.HTTP_422_UNPROCESSABLE_ENTITY,
+    "That bio is too long.",
+)
+
+# AC-027: POST /users/{id}/follow where {id} names the caller's own account.
+CANNOT_FOLLOW_SELF = HTTPException(
+    status.HTTP_400_BAD_REQUEST,
+    "You cannot follow your own profile.",
+)
+
+# AC-026: POST /users/{id}/follow when the caller already follows that member.
+ALREADY_FOLLOWING = HTTPException(
+    status.HTTP_409_CONFLICT,
+    "You already follow this member.",
+)
+
+# US-010: GET /posts/{id} for a post id no post has (never published, or removed).
+POST_NOT_FOUND = HTTPException(
+    status.HTTP_404_NOT_FOUND,
+    "No post exists with this id.",
+)

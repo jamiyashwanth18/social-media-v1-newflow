@@ -6,10 +6,10 @@ import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
+import { api } from "@/api/client";
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 const { Button, Textarea, Label, Badge, Avatar, Tabs, Empty } = UI;
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+
 const { Check, X, Bell, Home, Clock, Trash, Edit, AlertCircle, CheckCircle } = Icons;
 
 const LIMIT = 500;
@@ -19,32 +19,228 @@ const SURFACE_UP = "rgba(233,237,233,0.06)";
 
 const ME = { username: "elenamarsh", display_name: "Elena Marsh" };
 
+// AC-017: the post, once published, shows the time it was created.
+function formatPublishedAt(iso) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
 const HOME_POSTS = [
-  { id: "p-311", display_name: "Ingrid Solheim", username: "ingridsol", content: "Spent the morning rewriting the first paragraph of the report eleven times. The twelfth one was the first draft again.", age: "14m", likes: 12, liked: false, replies: 3, is_edited: false, mine: false },
-  { id: "p-309", display_name: "Theo Vasquez", username: "theovasquez", content: "Nobody tells you that learning an instrument as an adult is mostly about tolerating your own noise for six months.", age: "1h", likes: 48, liked: true, replies: 9, is_edited: false, mine: false },
-  { id: "p-306", display_name: "Elena Marsh", username: "elenamarsh", content: "Three years of notebooks in a box under the desk. Keeping two, recycling the rest, and I already feel lighter.", age: "3h", likes: 21, liked: false, replies: 2, is_edited: true, mine: true },
-  { id: "p-302", display_name: "Noor Haddad", username: "noorhaddad", content: "The bakery on Rue Lepic changed its sourdough and told no one. I noticed on the first bite. I am not over it.", age: "5h", likes: 7, liked: false, replies: 1, is_edited: false, mine: false },
-  { id: "p-298", display_name: "Marcus Bell", username: "marcusbell", content: "Took the slow train to Hull instead of flying. Four hours, one book finished, nothing lost.", age: "8h", likes: 33, liked: false, replies: 4, is_edited: false, mine: false },
-  { id: "p-291", display_name: "Priya Raghunathan", username: "priyar", content: "A good question beats a confident answer almost every time. I keep relearning this in meetings.", age: "11h", likes: 64, liked: true, replies: 12, is_edited: false, mine: false },
+  {
+    id: "p-311",
+    display_name: "Ingrid Solheim",
+    username: "ingridsol",
+    content:
+      "Spent the morning rewriting the first paragraph of the report eleven times. The twelfth one was the first draft again.",
+    age: "14m",
+    likes: 12,
+    liked: false,
+    replies: 3,
+    is_edited: false,
+    mine: false,
+  },
+  {
+    id: "p-309",
+    display_name: "Theo Vasquez",
+    username: "theovasquez",
+    content:
+      "Nobody tells you that learning an instrument as an adult is mostly about tolerating your own noise for six months.",
+    age: "1h",
+    likes: 48,
+    liked: true,
+    replies: 9,
+    is_edited: false,
+    mine: false,
+  },
+  {
+    id: "p-306",
+    display_name: "Elena Marsh",
+    username: "elenamarsh",
+    content:
+      "Three years of notebooks in a box under the desk. Keeping two, recycling the rest, and I already feel lighter.",
+    age: "3h",
+    likes: 21,
+    liked: false,
+    replies: 2,
+    is_edited: true,
+    mine: true,
+  },
+  {
+    id: "p-302",
+    display_name: "Noor Haddad",
+    username: "noorhaddad",
+    content:
+      "The bakery on Rue Lepic changed its sourdough and told no one. I noticed on the first bite. I am not over it.",
+    age: "5h",
+    likes: 7,
+    liked: false,
+    replies: 1,
+    is_edited: false,
+    mine: false,
+  },
+  {
+    id: "p-298",
+    display_name: "Marcus Bell",
+    username: "marcusbell",
+    content:
+      "Took the slow train to Hull instead of flying. Four hours, one book finished, nothing lost.",
+    age: "8h",
+    likes: 33,
+    liked: false,
+    replies: 4,
+    is_edited: false,
+    mine: false,
+  },
+  {
+    id: "p-291",
+    display_name: "Priya Raghunathan",
+    username: "priyar",
+    content:
+      "A good question beats a confident answer almost every time. I keep relearning this in meetings.",
+    age: "11h",
+    likes: 64,
+    liked: true,
+    replies: 12,
+    is_edited: false,
+    mine: false,
+  },
 ];
 
 const HOME_OLDER = [
-  { id: "p-284", display_name: "Daniel Okonkwo", username: "danokonkwo", content: "Started writing letters again. Actual paper. The reply takes a week and that is the best part.", age: "Tue", likes: 19, liked: false, replies: 5, is_edited: false, mine: false },
-  { id: "p-277", display_name: "Elena Marsh", username: "elenamarsh", content: "Fixed the squeak in the back gate with a bicycle part. Not elegant, but it has held through two storms.", age: "Tue", likes: 9, liked: false, replies: 0, is_edited: false, mine: true },
+  {
+    id: "p-284",
+    display_name: "Daniel Okonkwo",
+    username: "danokonkwo",
+    content:
+      "Started writing letters again. Actual paper. The reply takes a week and that is the best part.",
+    age: "Tue",
+    likes: 19,
+    liked: false,
+    replies: 5,
+    is_edited: false,
+    mine: false,
+  },
+  {
+    id: "p-277",
+    display_name: "Elena Marsh",
+    username: "elenamarsh",
+    content:
+      "Fixed the squeak in the back gate with a bicycle part. Not elegant, but it has held through two storms.",
+    age: "Tue",
+    likes: 9,
+    liked: false,
+    replies: 0,
+    is_edited: false,
+    mine: true,
+  },
 ];
 
 const EXPLORE_POSTS = [
-  { id: "e-902", display_name: "Hana Kimura", username: "hanakimura", content: "Watched a stranger teach another stranger to parallel park outside the market for ten minutes. Faith restored.", age: "6m", likes: 102, liked: false, replies: 14, is_edited: false, mine: false },
-  { id: "e-899", display_name: "Oliver Brandt", username: "obrandt", content: "Every recipe that says rest for 20 minutes really means go and do the dishes.", age: "22m", likes: 58, liked: false, replies: 6, is_edited: false, mine: false },
-  { id: "e-896", display_name: "Fatima El Idrissi", username: "fatimazel", content: "Finished the thesis draft at 2am and the only one awake to tell was the cat. She was unmoved.", age: "40m", likes: 211, liked: true, replies: 23, is_edited: true, mine: false },
-  { id: "e-893", display_name: "Jonas Weill", username: "jonasweill", content: "The city put a bench where the bus shelter used to be. Same wait, worse weather.", age: "1h", likes: 17, liked: false, replies: 2, is_edited: false, mine: false },
-  { id: "e-888", display_name: "Clara Mendes", username: "claramendes", content: "I keep a list of sentences I wish I had written. It is longer than anything I have written.", age: "2h", likes: 88, liked: false, replies: 11, is_edited: false, mine: false },
-  { id: "e-881", display_name: "Samuel Adeyemi", username: "sadeyemi", content: "Six months of bad sketches before one good one. Nobody posts the six months.", age: "3h", likes: 140, liked: false, replies: 19, is_edited: false, mine: false },
+  {
+    id: "e-902",
+    display_name: "Hana Kimura",
+    username: "hanakimura",
+    content:
+      "Watched a stranger teach another stranger to parallel park outside the market for ten minutes. Faith restored.",
+    age: "6m",
+    likes: 102,
+    liked: false,
+    replies: 14,
+    is_edited: false,
+    mine: false,
+  },
+  {
+    id: "e-899",
+    display_name: "Oliver Brandt",
+    username: "obrandt",
+    content: "Every recipe that says rest for 20 minutes really means go and do the dishes.",
+    age: "22m",
+    likes: 58,
+    liked: false,
+    replies: 6,
+    is_edited: false,
+    mine: false,
+  },
+  {
+    id: "e-896",
+    display_name: "Fatima El Idrissi",
+    username: "fatimazel",
+    content:
+      "Finished the thesis draft at 2am and the only one awake to tell was the cat. She was unmoved.",
+    age: "40m",
+    likes: 211,
+    liked: true,
+    replies: 23,
+    is_edited: true,
+    mine: false,
+  },
+  {
+    id: "e-893",
+    display_name: "Jonas Weill",
+    username: "jonasweill",
+    content: "The city put a bench where the bus shelter used to be. Same wait, worse weather.",
+    age: "1h",
+    likes: 17,
+    liked: false,
+    replies: 2,
+    is_edited: false,
+    mine: false,
+  },
+  {
+    id: "e-888",
+    display_name: "Clara Mendes",
+    username: "claramendes",
+    content:
+      "I keep a list of sentences I wish I had written. It is longer than anything I have written.",
+    age: "2h",
+    likes: 88,
+    liked: false,
+    replies: 11,
+    is_edited: false,
+    mine: false,
+  },
+  {
+    id: "e-881",
+    display_name: "Samuel Adeyemi",
+    username: "sadeyemi",
+    content: "Six months of bad sketches before one good one. Nobody posts the six months.",
+    age: "3h",
+    likes: 140,
+    liked: false,
+    replies: 19,
+    is_edited: false,
+    mine: false,
+  },
 ];
 
 const EXPLORE_OLDER = [
-  { id: "e-874", display_name: "Rosa Lindqvist", username: "rosalind", content: "Put the phone in a drawer for a day. Found out I check the weather eleven times out of pure habit.", age: "Tue", likes: 45, liked: false, replies: 7, is_edited: false, mine: false },
-  { id: "e-870", display_name: "Kwame Mensah", username: "kwamem", content: "My grandmother answers every question with a story. It takes longer and it is always the right answer.", age: "Tue", likes: 167, liked: false, replies: 21, is_edited: false, mine: false },
+  {
+    id: "e-874",
+    display_name: "Rosa Lindqvist",
+    username: "rosalind",
+    content:
+      "Put the phone in a drawer for a day. Found out I check the weather eleven times out of pure habit.",
+    age: "Tue",
+    likes: 45,
+    liked: false,
+    replies: 7,
+    is_edited: false,
+    mine: false,
+  },
+  {
+    id: "e-870",
+    display_name: "Kwame Mensah",
+    username: "kwamem",
+    content:
+      "My grandmother answers every question with a story. It takes longer and it is always the right answer.",
+    age: "Tue",
+    likes: 167,
+    liked: false,
+    replies: 21,
+    is_edited: false,
+    mine: false,
+  },
 ];
 
 export default function Screen() {
@@ -56,6 +252,7 @@ export default function Screen() {
   const [loadedOlder, setLoadedOlder] = React.useState({ home: false, explore: false });
   const [draft, setDraft] = React.useState("");
   const [composeError, setComposeError] = React.useState("");
+  const [posting, setPosting] = React.useState(false);
   const [notice, setNotice] = React.useState("");
   const [editId, setEditId] = React.useState(null);
   const [editText, setEditText] = React.useState("");
@@ -72,42 +269,102 @@ export default function Screen() {
     setLists((l) => ({ ...l, [tab]: l[tab].map((p) => (p.id === id ? fn(p) : p)) }));
   }
 
-  function publish(e) {
+  async function publish(e) {
     e.preventDefault();
     const text = draft.trim();
-    if (!text) { setComposeError("Write something first. An empty thought cannot be posted."); return; }
-    if (text.length > LIMIT) { setComposeError("That is " + (text.length - LIMIT) + " characters over the 500 limit. Trim it and post again."); return; }
-    const fresh = { id: "p-" + (320 + posts.length), display_name: ME.display_name, username: ME.username, content: text, age: "now", likes: 0, liked: false, replies: 0, is_edited: false, mine: true, isNew: true };
+    if (!text) {
+      setComposeError("Write something first. An empty thought cannot be posted.");
+      return;
+    }
+    if (text.length > LIMIT) {
+      setComposeError(
+        "That is " +
+          (text.length - LIMIT) +
+          " characters over the 500 limit. Trim it and post again.",
+      );
+      return;
+    }
+    setPosting(true);
+    const { data, error } = await api.POST("/posts", { body: { text } });
+    setPosting(false);
+    if (error || !data) {
+      setComposeError("Something went wrong publishing your post. Try again.");
+      return;
+    }
+    const fresh = {
+      id: data.id,
+      display_name: ME.display_name,
+      username: ME.username,
+      content: data.text,
+      age: formatPublishedAt(data.publishedAt),
+      likes: 0,
+      liked: false,
+      replies: 0,
+      is_edited: false,
+      mine: true,
+      isNew: true,
+    };
     setLists((l) => ({ home: [fresh, ...l.home], explore: [fresh, ...l.explore] }));
-    setDraft(""); setComposeError(""); setNotice("Posted. It is on your profile and in the feeds of everyone who follows you.");
+    setDraft("");
+    setComposeError("");
+    setNotice(
+      "Posted " +
+        formatPublishedAt(data.publishedAt) +
+        ". It is on your profile and in the feeds of everyone who follows you.",
+    );
   }
 
   function toggleLike(p) {
-    if (!signedIn) { setGate("Sign in to like posts. Reading stays open to everyone."); return; }
+    if (!signedIn) {
+      setGate("Sign in to like posts. Reading stays open to everyone.");
+      return;
+    }
     patch(p.id, (x) => ({ ...x, liked: !x.liked, likes: x.likes + (x.liked ? -1 : 1) }));
   }
 
   function saveEdit(p) {
     const text = editText.trim();
-    if (!text) { setEditError("A post cannot be empty. Delete it instead if you want it gone."); return; }
-    if (text.length > LIMIT) { setEditError("That is " + (text.length - LIMIT) + " characters over the 500 limit."); return; }
+    if (!text) {
+      setEditError("A post cannot be empty. Delete it instead if you want it gone.");
+      return;
+    }
+    if (text.length > LIMIT) {
+      setEditError("That is " + (text.length - LIMIT) + " characters over the 500 limit.");
+      return;
+    }
     patch(p.id, (x) => ({ ...x, content: text, is_edited: true }));
-    setEditId(null); setEditError(""); setNotice("Post updated. It now shows as edited.");
+    setEditId(null);
+    setEditError("");
+    setNotice("Post updated. It now shows as edited.");
   }
 
   const tabs = signedIn
-    ? [{ key: "home", label: "Home" }, { key: "explore", label: "Explore" }]
+    ? [
+        { key: "home", label: "Home" },
+        { key: "explore", label: "Explore" },
+      ]
     : [{ key: "explore", label: "Explore" }];
 
   const label = { fontFamily: brand.fontBody, letterSpacing: "0.12em" };
   const metaStyle = { color: brand.neutralColor };
 
   function iconBtn(extra) {
-    return "vt-focus inline-flex min-h-11 items-center gap-2 rounded-[6px] px-3 text-sm transition-colors duration-150 hover:bg-[rgba(233,237,233,0.07)] " + (extra || "");
+    return (
+      "vt-focus inline-flex min-h-11 items-center gap-2 rounded-[6px] px-3 text-sm transition-colors duration-150 hover:bg-[rgba(233,237,233,0.07)] " +
+      (extra || "")
+    );
   }
 
   return (
-    <div className="min-h-full px-4 py-8 sm:px-8" style={{ backgroundColor: brand.backgroundColor, color: brand.primaryColor, fontFamily: brand.fontBody, "--vt-accent": brand.accentColor }}>
+    <div
+      className="min-h-full px-4 py-8 sm:px-8"
+      style={{
+        backgroundColor: brand.backgroundColor,
+        color: brand.primaryColor,
+        fontFamily: brand.fontBody,
+        "--vt-accent": brand.accentColor,
+      }}
+    >
       <style>{`
         .vt-focus:focus-visible { outline: 2px solid var(--vt-accent); outline-offset: 2px; }
         @keyframes vtRise { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
@@ -117,17 +374,30 @@ export default function Screen() {
 
       <div className="mx-auto w-full max-w-2xl">
         <header className="mb-8">
-          <div className="h-px w-12" style={{ backgroundColor: brand.accentColor }} aria-hidden="true" />
+          <div
+            className="h-px w-12"
+            style={{ backgroundColor: brand.accentColor }}
+            aria-hidden="true"
+          />
           <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
             <div>
-              <h1 className="text-[34px] leading-tight" style={{ fontFamily: brand.fontHeading }}>Feed</h1>
+              <h1 className="text-[34px] leading-tight" style={{ fontFamily: brand.fontHeading }}>
+                Feed
+              </h1>
               <p className="mt-1 text-sm" style={metaStyle}>
-                {signedIn ? "Newest thoughts first, from the members you follow." : "Reading the public timeline as a visitor."}
+                {signedIn
+                  ? "Newest thoughts first, from the members you follow."
+                  : "Reading the public timeline as a visitor."}
               </p>
             </div>
             <div className="flex items-center gap-3 text-xs" style={metaStyle}>
               <span style={{ fontVariantNumeric: "tabular-nums" }}>Updated {updated}</span>
-              <button type="button" className={iconBtn("px-3")} style={{ color: brand.primaryColor, border: "1px solid " + HAIR }} onClick={() => setUpdated("just now")}>
+              <button
+                type="button"
+                className={iconBtn("px-3")}
+                style={{ color: brand.primaryColor, border: "1px solid " + HAIR }}
+                onClick={() => setUpdated("just now")}
+              >
                 <Clock size={14} aria-hidden="true" /> Refresh
               </button>
             </div>
@@ -135,160 +405,472 @@ export default function Screen() {
         </header>
 
         {signedIn ? (
-          <section aria-labelledby="compose-heading" className="rounded-[6px] p-6" style={{ backgroundColor: SURFACE_UP, border: "1px solid " + HAIR }}>
-            <h2 id="compose-heading" className="text-[20px]" style={{ fontFamily: brand.fontHeading }}>Share a thought</h2>
+          <section
+            aria-labelledby="compose-heading"
+            className="rounded-[6px] p-6"
+            style={{ backgroundColor: SURFACE_UP, border: "1px solid " + HAIR }}
+          >
+            <h2
+              id="compose-heading"
+              className="text-[20px]"
+              style={{ fontFamily: brand.fontHeading }}
+            >
+              Share a thought
+            </h2>
             <form className="mt-4" onSubmit={publish}>
-              <Label htmlFor="compose" className="block text-[11px] uppercase" style={{ ...label, color: brand.neutralColor }}>Plain text, up to 500 characters</Label>
+              <Label
+                htmlFor="compose"
+                className="block text-[11px] uppercase"
+                style={{ ...label, color: brand.neutralColor }}
+              >
+                Plain text, up to 500 characters
+              </Label>
               <Textarea
                 id="compose"
                 rows={3}
                 value={draft}
-                onChange={(e) => { setDraft(e.target.value); if (composeError) setComposeError(""); }}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  if (composeError) setComposeError("");
+                }}
                 placeholder="What are you thinking about?"
                 className="vt-focus mt-2 w-full resize-none bg-transparent text-[16px] leading-relaxed"
-                style={{ color: brand.primaryColor, border: "1px solid " + HAIR, borderRadius: brand.radius, backgroundColor: "rgba(0,0,0,0.18)" }}
+                style={{
+                  color: brand.primaryColor,
+                  border: "1px solid " + HAIR,
+                  borderRadius: brand.radius,
+                  backgroundColor: "rgba(0,0,0,0.18)",
+                }}
                 aria-describedby="compose-count"
               />
               {composeError ? (
-                <p role="alert" className="mt-3 flex items-start gap-2 rounded-[6px] px-3 py-2 text-sm" style={{ backgroundColor: SURFACE, border: "1px solid " + HAIR }}>
+                <p
+                  role="alert"
+                  className="mt-3 flex items-start gap-2 rounded-[6px] px-3 py-2 text-sm"
+                  style={{ backgroundColor: SURFACE, border: "1px solid " + HAIR }}
+                >
                   <AlertCircle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
                   <span>{composeError}</span>
                 </p>
               ) : null}
               <div className="mt-4 flex items-center justify-between gap-4">
-                <span id="compose-count" className="text-xs" style={{ fontVariantNumeric: "tabular-nums", color: over ? brand.primaryColor : brand.neutralColor }}>
+                <span
+                  id="compose-count"
+                  className="text-xs"
+                  style={{
+                    fontVariantNumeric: "tabular-nums",
+                    color: over ? brand.primaryColor : brand.neutralColor,
+                  }}
+                >
                   {over ? Math.abs(remaining) + " over the limit" : draft.length + " / 500"}
                 </span>
-                <Button type="submit" className="vt-focus min-h-11 px-6 text-sm font-medium" style={{ backgroundColor: brand.accentColor, color: brand.backgroundColor, borderRadius: brand.radius, border: "1px solid transparent" }}>
-                  Post thought
+                <Button
+                  type="submit"
+                  disabled={posting}
+                  className="vt-focus min-h-11 px-6 text-sm font-medium"
+                  style={{
+                    backgroundColor: brand.accentColor,
+                    color: brand.backgroundColor,
+                    borderRadius: brand.radius,
+                    border: "1px solid transparent",
+                  }}
+                >
+                  {posting ? "Posting…" : "Post thought"}
                 </Button>
               </div>
             </form>
             {notice ? (
-              <p role="status" className="vt-rise mt-4 flex items-center gap-2 text-sm" style={{ color: brand.accentColor }}>
+              <p
+                role="status"
+                className="vt-rise mt-4 flex items-center gap-2 text-sm"
+                style={{ color: brand.accentColor }}
+              >
                 <CheckCircle size={15} aria-hidden="true" />
                 <span style={{ color: brand.primaryColor }}>{notice}</span>
-                <button type="button" className="vt-focus underline underline-offset-4" style={metaStyle} onClick={() => navigate("profile")}>View profile</button>
+                <button
+                  type="button"
+                  className="vt-focus underline underline-offset-4"
+                  style={metaStyle}
+                  onClick={() => navigate("profile")}
+                >
+                  View profile
+                </button>
               </p>
             ) : null}
           </section>
         ) : (
-          <section aria-labelledby="visitor-heading" className="rounded-[6px] p-6" style={{ backgroundColor: SURFACE_UP, border: "1px solid " + HAIR }}>
-            <h2 id="visitor-heading" className="text-[20px]" style={{ fontFamily: brand.fontHeading }}>Reading as a visitor</h2>
-            <p className="mt-2 max-w-prose text-sm leading-relaxed" style={metaStyle}>Every post and reply here is public. An account lets you post your own thoughts, follow people and like what you read.</p>
+          <section
+            aria-labelledby="visitor-heading"
+            className="rounded-[6px] p-6"
+            style={{ backgroundColor: SURFACE_UP, border: "1px solid " + HAIR }}
+          >
+            <h2
+              id="visitor-heading"
+              className="text-[20px]"
+              style={{ fontFamily: brand.fontHeading }}
+            >
+              Reading as a visitor
+            </h2>
+            <p className="mt-2 max-w-prose text-sm leading-relaxed" style={metaStyle}>
+              Every post and reply here is public. An account lets you post your own thoughts,
+              follow people and like what you read.
+            </p>
             <div className="mt-5 flex flex-wrap gap-3">
-              <Button className="vt-focus min-h-11 px-6 text-sm font-medium" style={{ backgroundColor: brand.accentColor, color: brand.backgroundColor, borderRadius: brand.radius, border: "1px solid transparent" }} onClick={() => navigate("sign-in")}>Create an account</Button>
-              <Button className="vt-focus min-h-11 px-5 text-sm" style={{ backgroundColor: "transparent", color: brand.primaryColor, border: "1px solid " + HAIR, borderRadius: brand.radius }} onClick={() => navigate("sign-in")}>Sign in</Button>
+              <Button
+                className="vt-focus min-h-11 px-6 text-sm font-medium"
+                style={{
+                  backgroundColor: brand.accentColor,
+                  color: brand.backgroundColor,
+                  borderRadius: brand.radius,
+                  border: "1px solid transparent",
+                }}
+                onClick={() => navigate("sign-in")}
+              >
+                Create an account
+              </Button>
+              <Button
+                className="vt-focus min-h-11 px-5 text-sm"
+                style={{
+                  backgroundColor: "transparent",
+                  color: brand.primaryColor,
+                  border: "1px solid " + HAIR,
+                  borderRadius: brand.radius,
+                }}
+                onClick={() => navigate("sign-in")}
+              >
+                Sign in
+              </Button>
             </div>
           </section>
         )}
 
         {gate ? (
-          <p role="alert" className="vt-rise mt-6 flex flex-wrap items-center gap-3 rounded-[6px] px-4 py-3 text-sm" style={{ backgroundColor: SURFACE, border: "1px solid " + HAIR }}>
+          <p
+            role="alert"
+            className="vt-rise mt-6 flex flex-wrap items-center gap-3 rounded-[6px] px-4 py-3 text-sm"
+            style={{ backgroundColor: SURFACE, border: "1px solid " + HAIR }}
+          >
             <AlertCircle size={16} aria-hidden="true" />
             <span>{gate}</span>
-            <button type="button" className="vt-focus min-h-11 underline underline-offset-4" style={{ color: brand.accentColor }} onClick={() => navigate("sign-in")}>Sign in</button>
-            <button type="button" className="vt-focus ml-auto min-h-11 px-2" aria-label="Dismiss the sign-in prompt" style={metaStyle} onClick={() => setGate("")}><X size={16} aria-hidden="true" /></button>
+            <button
+              type="button"
+              className="vt-focus min-h-11 underline underline-offset-4"
+              style={{ color: brand.accentColor }}
+              onClick={() => navigate("sign-in")}
+            >
+              Sign in
+            </button>
+            <button
+              type="button"
+              className="vt-focus ml-auto min-h-11 px-2"
+              aria-label="Dismiss the sign-in prompt"
+              style={metaStyle}
+              onClick={() => setGate("")}
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
           </p>
         ) : null}
 
         <div className="mt-10">
           <h2 className="sr-only">Timeline</h2>
-          <Tabs tabs={tabs} active={tab} onChange={(k) => { setTab(k); setEditId(null); setConfirmId(null); }} />
+          <Tabs
+            tabs={tabs}
+            active={tab}
+            onChange={(k) => {
+              setTab(k);
+              setEditId(null);
+              setConfirmId(null);
+            }}
+          />
         </div>
 
         {state === "loading" ? (
           <div className="mt-2" aria-busy="true" aria-live="polite">
-            <p className="py-6 text-sm" style={metaStyle}>Loading the latest posts.</p>
+            <p className="py-6 text-sm" style={metaStyle}>
+              Loading the latest posts.
+            </p>
             {[0, 1, 2].map((i) => (
               <div key={i} className="flex gap-4 py-6" style={{ borderTop: "1px solid " + HAIR }}>
-                <div className="h-10 w-10 shrink-0 animate-pulse rounded-full" style={{ backgroundColor: SURFACE_UP }} />
+                <div
+                  className="h-10 w-10 shrink-0 animate-pulse rounded-full"
+                  style={{ backgroundColor: SURFACE_UP }}
+                />
                 <div className="flex-1 space-y-3">
-                  <div className="h-3 w-40 animate-pulse rounded-[6px]" style={{ backgroundColor: SURFACE_UP }} />
-                  <div className="h-3 w-full animate-pulse rounded-[6px]" style={{ backgroundColor: SURFACE }} />
-                  <div className="h-3 w-3/5 animate-pulse rounded-[6px]" style={{ backgroundColor: SURFACE }} />
+                  <div
+                    className="h-3 w-40 animate-pulse rounded-[6px]"
+                    style={{ backgroundColor: SURFACE_UP }}
+                  />
+                  <div
+                    className="h-3 w-full animate-pulse rounded-[6px]"
+                    style={{ backgroundColor: SURFACE }}
+                  />
+                  <div
+                    className="h-3 w-3/5 animate-pulse rounded-[6px]"
+                    style={{ backgroundColor: SURFACE }}
+                  />
                 </div>
               </div>
             ))}
           </div>
         ) : state === "error" ? (
-          <div className="mt-8 rounded-[6px] p-6" style={{ backgroundColor: SURFACE, border: "1px solid " + HAIR }}>
-            <h3 className="flex items-center gap-2 text-[18px]" style={{ fontFamily: brand.fontHeading }}>
+          <div
+            className="mt-8 rounded-[6px] p-6"
+            style={{ backgroundColor: SURFACE, border: "1px solid " + HAIR }}
+          >
+            <h3
+              className="flex items-center gap-2 text-[18px]"
+              style={{ fontFamily: brand.fontHeading }}
+            >
               <AlertCircle size={18} aria-hidden="true" /> The timeline did not load
             </h3>
-            <p className="mt-2 text-sm" style={metaStyle}>The request to the feed timed out. Your draft above has been kept exactly as you typed it.</p>
-            <Button className="vt-focus mt-5 min-h-11 px-5 text-sm" style={{ backgroundColor: "transparent", color: brand.primaryColor, border: "1px solid " + HAIR, borderRadius: brand.radius }} onClick={() => setState("ready")}>Try loading again</Button>
+            <p className="mt-2 text-sm" style={metaStyle}>
+              The request to the feed timed out. Your draft above has been kept exactly as you typed
+              it.
+            </p>
+            <Button
+              className="vt-focus mt-5 min-h-11 px-5 text-sm"
+              style={{
+                backgroundColor: "transparent",
+                color: brand.primaryColor,
+                border: "1px solid " + HAIR,
+                borderRadius: brand.radius,
+              }}
+              onClick={() => setState("ready")}
+            >
+              Try loading again
+            </Button>
           </div>
         ) : state === "empty" || posts.length === 0 ? (
           <div className="mt-8">
             <Empty
               title="Your home feed is quiet"
               description="You are not following anyone who has posted yet. Explore shows recent thoughts from across the service, and you can follow people from their profile."
-              action={<Button className="vt-focus min-h-11 px-5 text-sm" style={{ backgroundColor: brand.accentColor, color: brand.backgroundColor, borderRadius: brand.radius, border: "1px solid transparent" }} onClick={() => { setState("ready"); setTab("explore"); }}>Browse explore</Button>}
+              action={
+                <Button
+                  className="vt-focus min-h-11 px-5 text-sm"
+                  style={{
+                    backgroundColor: brand.accentColor,
+                    color: brand.backgroundColor,
+                    borderRadius: brand.radius,
+                    border: "1px solid transparent",
+                  }}
+                  onClick={() => {
+                    setState("ready");
+                    setTab("explore");
+                  }}
+                >
+                  Browse explore
+                </Button>
+              }
             />
           </div>
         ) : (
           <>
             <ul role="list" className="mt-2">
               {posts.map((p) => (
-                <li key={p.id} className={"py-6 " + (p.isNew ? "vt-rise" : "")} style={{ borderTop: "1px solid " + HAIR }}>
+                <li
+                  key={p.id}
+                  className={"py-6 " + (p.isNew ? "vt-rise" : "")}
+                  style={{ borderTop: "1px solid " + HAIR }}
+                >
                   <article className="flex gap-4">
                     <Avatar name={p.display_name} className="shrink-0" />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                        <button type="button" className="vt-focus text-[15px] font-medium hover:underline underline-offset-4" style={{ color: brand.primaryColor }} onClick={() => navigate("profile")}>
+                        <button
+                          type="button"
+                          className="vt-focus text-[15px] font-medium hover:underline underline-offset-4"
+                          style={{ color: brand.primaryColor }}
+                          onClick={() => navigate("profile")}
+                        >
                           {p.display_name}
                         </button>
-                        <span className="text-sm" style={metaStyle}>@{p.username}</span>
-                        {p.is_edited ? <Badge className="text-[11px]" style={{ backgroundColor: SURFACE, color: brand.neutralColor, border: "1px solid " + HAIR }}>Edited</Badge> : null}
-                        <span className="ml-auto text-xs" style={{ ...metaStyle, fontVariantNumeric: "tabular-nums" }}>{p.age}</span>
+                        <span className="text-sm" style={metaStyle}>
+                          @{p.username}
+                        </span>
+                        {p.is_edited ? (
+                          <Badge
+                            className="text-[11px]"
+                            style={{
+                              backgroundColor: SURFACE,
+                              color: brand.neutralColor,
+                              border: "1px solid " + HAIR,
+                            }}
+                          >
+                            Edited
+                          </Badge>
+                        ) : null}
+                        <span
+                          className="ml-auto text-xs"
+                          style={{ ...metaStyle, fontVariantNumeric: "tabular-nums" }}
+                        >
+                          {p.age}
+                        </span>
                       </div>
 
                       {editId === p.id ? (
                         <div className="mt-3">
-                          <Label htmlFor={"edit-" + p.id} className="block text-[11px] uppercase" style={{ ...label, color: brand.neutralColor }}>Edit your post</Label>
-                          <Textarea id={"edit-" + p.id} rows={3} value={editText} onChange={(e) => { setEditText(e.target.value); if (editError) setEditError(""); }}
+                          <Label
+                            htmlFor={"edit-" + p.id}
+                            className="block text-[11px] uppercase"
+                            style={{ ...label, color: brand.neutralColor }}
+                          >
+                            Edit your post
+                          </Label>
+                          <Textarea
+                            id={"edit-" + p.id}
+                            rows={3}
+                            value={editText}
+                            onChange={(e) => {
+                              setEditText(e.target.value);
+                              if (editError) setEditError("");
+                            }}
                             className="vt-focus mt-2 w-full resize-none bg-transparent text-[15px] leading-relaxed"
-                            style={{ color: brand.primaryColor, border: "1px solid " + HAIR, borderRadius: brand.radius, backgroundColor: "rgba(0,0,0,0.18)" }} />
-                          {editError ? <p role="alert" className="mt-2 flex items-start gap-2 text-sm"><AlertCircle size={15} className="mt-0.5 shrink-0" aria-hidden="true" />{editError}</p> : null}
+                            style={{
+                              color: brand.primaryColor,
+                              border: "1px solid " + HAIR,
+                              borderRadius: brand.radius,
+                              backgroundColor: "rgba(0,0,0,0.18)",
+                            }}
+                          />
+                          {editError ? (
+                            <p role="alert" className="mt-2 flex items-start gap-2 text-sm">
+                              <AlertCircle
+                                size={15}
+                                className="mt-0.5 shrink-0"
+                                aria-hidden="true"
+                              />
+                              {editError}
+                            </p>
+                          ) : null}
                           <div className="mt-3 flex items-center gap-3">
-                            <span className="text-xs" style={{ ...metaStyle, fontVariantNumeric: "tabular-nums" }}>{editText.length} / 500</span>
-                            <Button className="vt-focus ml-auto min-h-11 px-5 text-sm" style={{ backgroundColor: brand.accentColor, color: brand.backgroundColor, borderRadius: brand.radius, border: "1px solid transparent" }} onClick={() => saveEdit(p)}>Save changes</Button>
-                            <Button className="vt-focus min-h-11 px-4 text-sm" style={{ backgroundColor: "transparent", color: brand.primaryColor, border: "1px solid " + HAIR, borderRadius: brand.radius }} onClick={() => { setEditId(null); setEditError(""); }}>Cancel</Button>
+                            <span
+                              className="text-xs"
+                              style={{ ...metaStyle, fontVariantNumeric: "tabular-nums" }}
+                            >
+                              {editText.length} / 500
+                            </span>
+                            <Button
+                              className="vt-focus ml-auto min-h-11 px-5 text-sm"
+                              style={{
+                                backgroundColor: brand.accentColor,
+                                color: brand.backgroundColor,
+                                borderRadius: brand.radius,
+                                border: "1px solid transparent",
+                              }}
+                              onClick={() => saveEdit(p)}
+                            >
+                              Save changes
+                            </Button>
+                            <Button
+                              className="vt-focus min-h-11 px-4 text-sm"
+                              style={{
+                                backgroundColor: "transparent",
+                                color: brand.primaryColor,
+                                border: "1px solid " + HAIR,
+                                borderRadius: brand.radius,
+                              }}
+                              onClick={() => {
+                                setEditId(null);
+                                setEditError("");
+                              }}
+                            >
+                              Cancel
+                            </Button>
                           </div>
                         </div>
                       ) : (
-                        <p className="mt-2 whitespace-pre-wrap text-[16px] leading-relaxed">{p.content}</p>
+                        <p className="mt-2 whitespace-pre-wrap text-[16px] leading-relaxed">
+                          {p.content}
+                        </p>
                       )}
 
                       {confirmId === p.id ? (
-                        <div className="vt-rise mt-4 rounded-[6px] px-4 py-3" style={{ backgroundColor: SURFACE, border: "1px solid " + HAIR }}>
-                          <p className="text-sm">Delete this post? It leaves your profile, the home feeds and explore. This cannot be undone.</p>
+                        <div
+                          className="vt-rise mt-4 rounded-[6px] px-4 py-3"
+                          style={{ backgroundColor: SURFACE, border: "1px solid " + HAIR }}
+                        >
+                          <p className="text-sm">
+                            Delete this post? It leaves your profile, the home feeds and explore.
+                            This cannot be undone.
+                          </p>
                           <div className="mt-3 flex gap-3">
-                            <Button className="vt-focus min-h-11 px-4 text-sm" style={{ backgroundColor: brand.primaryColor, color: brand.backgroundColor, borderRadius: brand.radius, border: "1px solid transparent" }}
-                              onClick={() => { setLists((l) => ({ ...l, [tab]: l[tab].filter((x) => x.id !== p.id) })); setConfirmId(null); setNotice("Post deleted."); }}>
+                            <Button
+                              className="vt-focus min-h-11 px-4 text-sm"
+                              style={{
+                                backgroundColor: brand.primaryColor,
+                                color: brand.backgroundColor,
+                                borderRadius: brand.radius,
+                                border: "1px solid transparent",
+                              }}
+                              onClick={() => {
+                                setLists((l) => ({
+                                  ...l,
+                                  [tab]: l[tab].filter((x) => x.id !== p.id),
+                                }));
+                                setConfirmId(null);
+                                setNotice("Post deleted.");
+                              }}
+                            >
                               Delete post
                             </Button>
-                            <Button className="vt-focus min-h-11 px-4 text-sm" style={{ backgroundColor: "transparent", color: brand.primaryColor, border: "1px solid " + HAIR, borderRadius: brand.radius }} onClick={() => setConfirmId(null)}>Keep it</Button>
+                            <Button
+                              className="vt-focus min-h-11 px-4 text-sm"
+                              style={{
+                                backgroundColor: "transparent",
+                                color: brand.primaryColor,
+                                border: "1px solid " + HAIR,
+                                borderRadius: brand.radius,
+                              }}
+                              onClick={() => setConfirmId(null)}
+                            >
+                              Keep it
+                            </Button>
                           </div>
                         </div>
                       ) : editId === p.id ? null : (
                         <div className="-ml-3 mt-3 flex flex-wrap items-center gap-1">
-                          <button type="button" className={iconBtn()} style={{ color: p.liked ? brand.accentColor : brand.neutralColor }} onClick={() => toggleLike(p)} aria-pressed={p.liked}>
+                          <button
+                            type="button"
+                            className={iconBtn()}
+                            style={{ color: p.liked ? brand.accentColor : brand.neutralColor }}
+                            onClick={() => toggleLike(p)}
+                            aria-pressed={p.liked}
+                          >
                             {p.liked ? <Check size={15} aria-hidden="true" /> : null}
                             <span>{p.liked ? "Liked" : "Like"}</span>
                             <span style={{ fontVariantNumeric: "tabular-nums" }}>{p.likes}</span>
                           </button>
-                          <button type="button" className={iconBtn()} style={metaStyle} onClick={() => navigate("post-detail")}>
+                          <button
+                            type="button"
+                            className={iconBtn()}
+                            style={metaStyle}
+                            onClick={() => navigate("post-detail")}
+                          >
                             <span style={{ fontVariantNumeric: "tabular-nums" }}>{p.replies}</span>
                             <span>{p.replies === 1 ? "reply" : "replies"}</span>
                           </button>
                           {p.mine && signedIn ? (
                             <>
-                              <button type="button" className={iconBtn()} style={metaStyle} onClick={() => { setEditId(p.id); setEditText(p.content); setEditError(""); }}>
+                              <button
+                                type="button"
+                                className={iconBtn()}
+                                style={metaStyle}
+                                onClick={() => {
+                                  setEditId(p.id);
+                                  setEditText(p.content);
+                                  setEditError("");
+                                }}
+                              >
                                 <Edit size={15} aria-hidden="true" /> Edit
                               </button>
-                              <button type="button" className={iconBtn()} style={metaStyle} onClick={() => setConfirmId(p.id)}>
+                              <button
+                                type="button"
+                                className={iconBtn()}
+                                style={metaStyle}
+                                onClick={() => setConfirmId(p.id)}
+                              >
                                 <Trash size={15} aria-hidden="true" /> Delete
                               </button>
                             </>
@@ -303,13 +885,23 @@ export default function Screen() {
 
             <div className="py-8 text-center" style={{ borderTop: "1px solid " + HAIR }}>
               {loadedOlder[tab] ? (
-                <p className="text-sm" style={metaStyle}>That is everything from the past week.</p>
+                <p className="text-sm" style={metaStyle}>
+                  That is everything from the past week.
+                </p>
               ) : (
                 <Button
                   className="vt-focus min-h-11 px-6 text-sm"
-                  style={{ backgroundColor: "transparent", color: brand.primaryColor, border: "1px solid " + HAIR, borderRadius: brand.radius }}
+                  style={{
+                    backgroundColor: "transparent",
+                    color: brand.primaryColor,
+                    border: "1px solid " + HAIR,
+                    borderRadius: brand.radius,
+                  }}
                   onClick={() => {
-                    setLists((l) => ({ ...l, [tab]: l[tab].concat(tab === "home" ? HOME_OLDER : EXPLORE_OLDER) }));
+                    setLists((l) => ({
+                      ...l,
+                      [tab]: l[tab].concat(tab === "home" ? HOME_OLDER : EXPLORE_OLDER),
+                    }));
                     setLoadedOlder((o) => ({ ...o, [tab]: true }));
                   }}
                 >
@@ -321,7 +913,9 @@ export default function Screen() {
         )}
 
         <div className="mt-6 rounded-[6px] px-4 py-3" style={{ border: "1px solid " + HAIR }}>
-          <p className="text-[11px] uppercase" style={{ ...label, color: brand.neutralColor }}>Preview a state</p>
+          <p className="text-[11px] uppercase" style={{ ...label, color: brand.neutralColor }}>
+            Preview a state
+          </p>
           <div className="mt-2 flex flex-wrap gap-1">
             {[
               { k: "ready", l: "Live feed", s: true },
@@ -330,8 +924,18 @@ export default function Screen() {
               { k: "error", l: "Timed out", s: true },
               { k: "ready", l: "Visitor view", s: false },
             ].map((o) => (
-              <button key={o.l} type="button" className={iconBtn("text-xs")} style={{ color: brand.neutralColor }}
-                onClick={() => { setState(o.k); setSignedIn(o.s); if (!o.s) setTab("explore"); setGate(""); }}>
+              <button
+                key={o.l}
+                type="button"
+                className={iconBtn("text-xs")}
+                style={{ color: brand.neutralColor }}
+                onClick={() => {
+                  setState(o.k);
+                  setSignedIn(o.s);
+                  if (!o.s) setTab("explore");
+                  setGate("");
+                }}
+              >
                 {o.l}
               </button>
             ))}
