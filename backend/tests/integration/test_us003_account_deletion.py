@@ -101,3 +101,66 @@ def test_tc080_deletion_request_without_confirmation_leaves_account_unchanged(
     body = profile.json()
     assert body["displayName"] == "Liam Cruz"
     assert body["bio"] == "Enjoys chess."
+
+
+def test_tc075_confirmed_deletion_removes_account_profile_posts_likes_follows_and_ends_session(
+    client: TestClient,
+) -> None:
+    noah = _register_member(
+        client,
+        username=f"noah_t_{uuid4().hex[:8]}",
+        display_name="Noah",
+        bio="Shares things.",
+    )
+    noah_id = noah["user"]["id"]
+    noah_username = noah["user"]["username"]
+    noah_headers = {"Authorization": f"Bearer {noah['token']}"}
+    noah_post = client.post("/posts", json={"text": "Noah's original post"}, headers=noah_headers)
+    assert noah_post.status_code == 201, noah_post.text
+    noah_post_id = noah_post.json()["id"]
+
+    mia = _register_member(
+        client,
+        username=f"mia_torres_{uuid4().hex[:8]}",
+        display_name="Mia Torres",
+        bio="Loves gardening.",
+    )
+    mia_username = mia["user"]["username"]
+    mia_headers = {"Authorization": f"Bearer {mia['token']}"}
+
+    mia_post = client.post(
+        "/posts", json={"text": "My account deletion test post"}, headers=mia_headers
+    )
+    assert mia_post.status_code == 201, mia_post.text
+    mia_post_id = mia_post.json()["id"]
+
+    follow = client.post(f"/users/{noah_id}/follow", headers=mia_headers)
+    assert follow.status_code == 201, follow.text
+
+    reply = client.post(
+        f"/posts/{noah_post_id}/replies",
+        json={"text": "Nice post, Noah!"},
+        headers=mia_headers,
+    )
+    assert reply.status_code == 201, reply.text
+
+    delete = client.request("DELETE", "/account", json={"confirm": True}, headers=mia_headers)
+    assert delete.status_code == 204, delete.text
+
+    profile = client.get(f"/users/{mia_username}")
+    assert profile.status_code == 404, profile.text
+
+    me = client.get("/auth/me", headers=mia_headers)
+    assert me.status_code == 401, me.text
+
+    noah_profile = client.get(f"/users/{noah_username}")
+    assert noah_profile.status_code == 200, noah_profile.text
+    assert noah_profile.json()["followersCount"] == 0
+
+    replies = client.get(f"/posts/{noah_post_id}/replies")
+    assert replies.status_code == 200, replies.text
+    reply_texts = [item["text"] for item in replies.json()["items"]]
+    assert "Nice post, Noah!" not in reply_texts, reply_texts
+
+    mia_post_after = client.get(f"/posts/{mia_post_id}")
+    assert mia_post_after.status_code == 404, mia_post_after.text

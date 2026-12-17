@@ -11,14 +11,14 @@ from datetime import UTC, datetime
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, Path, Response
+from fastapi import APIRouter, Depends, Path, Query, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth import current_user, current_user_optional
 from app.database import get_db
 from app.errors import NOT_POST_OWNER, NOT_SIGNED_IN, POST_NOT_FOUND
-from app.models import Like, Post, User
+from app.models import Like, Post, Reply, User
 from app.schemas import (
     LikeResponse,
     PostCreateRequest,
@@ -26,9 +26,16 @@ from app.schemas import (
     PostSummary,
     PostUpdateRequest,
     PostUpdateResponse,
+    RepliesResponse,
+    ReplyCreateRequest,
+    ReplyResponse,
 )
 
 router = APIRouter(prefix="/posts", tags=["Posts"])
+
+# No AC fixes a page size for replies; this is an internal choice, not part of the
+# contract (same choice as the home feed, app/routers/feed.py).
+REPLIES_PAGE_SIZE = 20
 
 
 @router.post(
@@ -208,3 +215,75 @@ def unlike_post(
         db.delete(like)
         db.commit()
     return LikeResponse(like_count=_like_count(db, post.id), liked_by_viewer=False)
+
+
+@router.post(
+    "/{post_id}/replies",
+    status_code=201,
+    responses={
+        NOT_SIGNED_IN.status_code: {"description": NOT_SIGNED_IN.detail},
+        POST_NOT_FOUND.status_code: {"description": POST_NOT_FOUND.detail},
+    },
+)
+def create_reply(
+    post_id: Annotated[str, Path()],
+    body: ReplyCreateRequest,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> ReplyResponse:
+    """AC-038: reply to a post with plain text within the character limit, and return
+    the reply with the replier's username and its creation time. AC-039: an empty or
+    over-limit reply is rejected (422) by `ReplyCreateRequest` itself, before this body
+    runs.
+    """
+    post = _find_post(db, post_id)
+    now = datetime.now(UTC)
+    reply = Reply(
+        id=str(uuid4()),
+        post_id=post.id,
+        author_id=user.id,
+        content=body.text,
+        created_at=now,
+    )
+    db.add(reply)
+    db.commit()
+    return ReplyResponse(
+        id=reply.id,
+        text=reply.content,
+        author_username=user.username or "",
+        published_at=reply.created_at,
+    )
+
+
+@router.get(
+    "/{post_id}/replies",
+    responses={POST_NOT_FOUND.status_code: {"description": POST_NOT_FOUND.detail}},
+)
+def list_replies(
+    post_id: Annotated[str, Path()],
+    db: Annotated[Session, Depends(get_db)],
+    page: Annotated[int, Query(ge=1)] = 1,
+) -> RepliesResponse:
+    """US-016, US-010: a post's replies, newest first, one page at a time. Public: no
+    sign-in required.
+    """
+    post = _find_post(db, post_id)
+    rows = db.execute(
+        select(Reply, User)
+        .join(User, User.id == Reply.author_id)
+        .where(Reply.post_id == post.id)
+        .order_by(Reply.created_at.desc(), Reply.id.desc())
+        .offset((page - 1) * REPLIES_PAGE_SIZE)
+        .limit(REPLIES_PAGE_SIZE + 1)
+    ).all()
+    has_more = len(rows) > REPLIES_PAGE_SIZE
+    items = [
+        ReplyResponse(
+            id=reply.id,
+            text=reply.content,
+            author_username=author.username or "",
+            published_at=reply.created_at,
+        )
+        for reply, author in rows[:REPLIES_PAGE_SIZE]
+    ]
+    return RepliesResponse(items=items, page=page, has_more=has_more)

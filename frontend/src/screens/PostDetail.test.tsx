@@ -133,3 +133,71 @@ describe("PostDetail like controls", () => {
     expect(api.POST).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("PostDetail replies", () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("[AC-038] posts a reply within the limit and shows it with the replier's username and time", async () => {
+    vi.mocked(api.POST).mockResolvedValueOnce(
+      apiOk(
+        {
+          id: "r_9999",
+          text: "Glad someone else does this too.",
+          authorUsername: "rhea.k",
+          publishedAt: "2026-12-17T12:06:00Z",
+        },
+        201,
+      ),
+    );
+
+    renderScreen();
+    const box = screen.getByLabelText("Replying as @rhea.k");
+    await userEvent.type(box, "Glad someone else does this too.");
+    await userEvent.click(screen.getByRole("button", { name: "Post reply" }));
+
+    expect(api.POST).toHaveBeenCalledWith("/posts/{post_id}/replies", {
+      params: { path: { post_id: "p_4821" } },
+      body: { text: "Glad someone else does this too." },
+    });
+    expect(await screen.findByText("Glad someone else does this too.")).toBeInTheDocument();
+    expect(screen.getAllByText("@rhea.k").length).toBeGreaterThan(0);
+    expect(screen.getByText("Reply posted.")).toBeInTheDocument();
+  });
+
+  it("[AC-039] rejects an empty reply and tells the member to write something", async () => {
+    renderScreen();
+    await userEvent.click(screen.getByRole("button", { name: "Post reply" }));
+
+    expect(api.POST).not.toHaveBeenCalled();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Write something first. A reply cannot be empty.",
+    );
+  });
+
+  it("[AC-039] rejects a reply over the character limit and tells the member to trim it", async () => {
+    renderScreen();
+    const box = screen.getByLabelText("Replying as @rhea.k");
+    await userEvent.type(box, "a".repeat(281));
+    await userEvent.click(screen.getByRole("button", { name: "Post reply" }));
+
+    expect(api.POST).not.toHaveBeenCalled();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Your reply is 1 characters over the 280 limit. Trim it and try again.",
+    );
+  });
+
+  it("[AC-038] shows an error when the server rejects the reply", async () => {
+    vi.mocked(api.POST).mockResolvedValueOnce(apiError({}, 500));
+
+    renderScreen();
+    const box = screen.getByLabelText("Replying as @rhea.k");
+    await userEvent.type(box, "Something worth saying.");
+    await userEvent.click(screen.getByRole("button", { name: "Post reply" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Something went wrong posting your reply. Try again.",
+    );
+  });
+});

@@ -175,6 +175,36 @@ class ProfilePostsResponse(ApiModel):
     has_more: bool
 
 
+class ReplyCreateRequest(ApiModel):
+    """Body of `POST /posts/{id}/replies` (AC-038). `text` is required and capped at the
+    ~280-character reply limit; an empty value fails validation rather than being stored
+    as an empty reply (AC-039)."""
+
+    text: Annotated[str, Field(min_length=1, max_length=280)]
+
+
+class ReplyResponse(ApiModel):
+    """201 body of `POST /posts/{id}/replies` (AC-038), and one entry in the 200 body of
+    `GET /posts/{id}/replies` (AC-038, US-010): a reply with its text, its author's
+    username and the time it was created.
+    """
+
+    id: str
+    text: str
+    author_username: str
+    published_at: datetime
+
+
+class RepliesResponse(ApiModel):
+    """200 body of `GET /posts/{id}/replies` (US-010, US-016): a post's replies, newest
+    first, one page at a time.
+    """
+
+    items: list[ReplyResponse]
+    page: int
+    has_more: bool
+
+
 class AccountDeleteRequest(ApiModel):
     """Body of `DELETE /account` (AC-008, AC-010): the caller must explicitly confirm
     the deletion. `confirm=false` (or omitted) leaves the account and data unchanged

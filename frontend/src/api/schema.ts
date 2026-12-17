@@ -296,6 +296,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/posts/{post_id}/replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Replies
+         * @description US-016, US-010: a post's replies, newest first, one page at a time. Public: no
+         *     sign-in required.
+         */
+        get: operations["list_replies_posts__post_id__replies_get"];
+        put?: never;
+        /**
+         * Create Reply
+         * @description AC-038: reply to a post with plain text within the character limit, and return
+         *     the reply with the replier's username and its creation time. AC-039: an empty or
+         *     over-limit reply is rejected (422) by `ReplyCreateRequest` itself, before this body
+         *     runs.
+         */
+        post: operations["create_reply_posts__post_id__replies_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/feed/home": {
         parameters: {
             query?: never;
@@ -645,6 +673,48 @@ export interface components {
             user: components["schemas"]["MemberRead"];
             /** Token */
             token: string;
+        };
+        /**
+         * RepliesResponse
+         * @description 200 body of `GET /posts/{id}/replies` (US-010, US-016): a post's replies, newest
+         *     first, one page at a time.
+         */
+        RepliesResponse: {
+            /** Items */
+            items: components["schemas"]["ReplyResponse"][];
+            /** Page */
+            page: number;
+            /** Hasmore */
+            hasMore: boolean;
+        };
+        /**
+         * ReplyCreateRequest
+         * @description Body of `POST /posts/{id}/replies` (AC-038). `text` is required and capped at the
+         *     ~280-character reply limit; an empty value fails validation rather than being stored
+         *     as an empty reply (AC-039).
+         */
+        ReplyCreateRequest: {
+            /** Text */
+            text: string;
+        };
+        /**
+         * ReplyResponse
+         * @description 201 body of `POST /posts/{id}/replies` (AC-038), and one entry in the 200 body of
+         *     `GET /posts/{id}/replies` (AC-038, US-010): a reply with its text, its author's
+         *     username and the time it was created.
+         */
+        ReplyResponse: {
+            /** Id */
+            id: string;
+            /** Text */
+            text: string;
+            /** Authorusername */
+            authorUsername: string;
+            /**
+             * Publishedat
+             * Format: date-time
+             */
+            publishedAt: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -1304,6 +1374,95 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LikeResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No post exists with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_replies_posts__post_id__replies_get: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepliesResponse"];
+                };
+            };
+            /** @description No post exists with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_reply_posts__post_id__replies_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplyCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplyResponse"];
                 };
             };
             /** @description Sign in first. */

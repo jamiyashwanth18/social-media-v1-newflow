@@ -61,6 +61,20 @@ class Post(Base):
     removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class Reply(Base):
+    """US-016: a plain-text reply to a post (AC-038). `content` is the reply's text,
+    `created_at` is the time it was posted.
+    """
+
+    __tablename__ = "replies"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
+    post_id: Mapped[str] = mapped_column(String(36), ForeignKey("posts.id"), nullable=False)
+    author_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    content: Mapped[str] = mapped_column(String(280), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class Follow(Base):
     """US-011: one row per "follower follows followed" relationship (AC-026). A unique
     constraint on the pair keeps a repeated follow attempt from creating a duplicate

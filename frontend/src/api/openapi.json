@@ -758,6 +758,125 @@
         }
       }
     },
+    "/posts/{post_id}/replies": {
+      "post": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Create Reply",
+        "description": "AC-038: reply to a post with plain text within the character limit, and return\nthe reply with the replier's username and its creation time. AC-039: an empty or\nover-limit reply is rejected (422) by `ReplyCreateRequest` itself, before this body\nruns.",
+        "operationId": "create_reply_posts__post_id__replies_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplyCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplyResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "404": {
+            "description": "No post exists with this id."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "List Replies",
+        "description": "US-016, US-010: a post's replies, newest first, one page at a time. Public: no\nsign-in required.",
+        "operationId": "list_replies_posts__post_id__replies_get",
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepliesResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No post exists with this id."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/feed/home": {
       "get": {
         "tags": [
@@ -1384,6 +1503,79 @@
         ],
         "title": "RegisterResponse",
         "description": "201 body of `/auth/register`: the new member and the session token that signs\nthem in (AC-001). No password, in any form, is ever in here."
+      },
+      "RepliesResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReplyResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "hasMore": {
+            "type": "boolean",
+            "title": "Hasmore"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "hasMore"
+        ],
+        "title": "RepliesResponse",
+        "description": "200 body of `GET /posts/{id}/replies` (US-010, US-016): a post's replies, newest\nfirst, one page at a time."
+      },
+      "ReplyCreateRequest": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 280,
+            "minLength": 1,
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "ReplyCreateRequest",
+        "description": "Body of `POST /posts/{id}/replies` (AC-038). `text` is required and capped at the\n~280-character reply limit; an empty value fails validation rather than being stored\nas an empty reply (AC-039)."
+      },
+      "ReplyResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "authorUsername": {
+            "type": "string",
+            "title": "Authorusername"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Publishedat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "text",
+          "authorUsername",
+          "publishedAt"
+        ],
+        "title": "ReplyResponse",
+        "description": "201 body of `POST /posts/{id}/replies` (AC-038), and one entry in the 200 body of\n`GET /posts/{id}/replies` (AC-038, US-010): a reply with its text, its author's\nusername and the time it was created."
       },
       "ValidationError": {
         "properties": {

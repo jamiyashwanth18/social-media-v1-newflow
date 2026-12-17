@@ -13,6 +13,13 @@ const { Button, Textarea, Label, Select, Badge, Avatar, Empty } = UI;
 
 const { Clock, Trash, Edit, ArrowLeft, AlertCircle, CheckCircle } = Icons;
 
+// AC-038: a reply, once posted, shows the time it was created.
+function formatPublishedAt(iso) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
 // Post detail: read a thought, like it, reply, delete your own reply, report it,
 // and edit or delete the post when you wrote it.
 const POST = {
@@ -95,6 +102,9 @@ const REPORT_REASONS = [
 ];
 
 const LIMIT = 500;
+// AC-038, AC-039: replies share the ~280-character limit the backend enforces
+// (`ReplyCreateRequest`, app/schemas.py), separate from the post's 500-character limit.
+const REPLY_LIMIT = 280;
 const HAIR = "rgba(255,255,255,0.10)";
 const SURFACE = {
   backgroundColor: "rgba(255,255,255,0.035)",
@@ -132,6 +142,7 @@ export default function Screen() {
   const [replies, setReplies] = React.useState(INITIAL_REPLIES);
   const [draft, setDraft] = React.useState("");
   const [replyError, setReplyError] = React.useState("");
+  const [posting, setPosting] = React.useState(false);
   const [status, setStatus] = React.useState("");
   const [confirmReply, setConfirmReply] = React.useState(null);
 
@@ -142,7 +153,7 @@ export default function Screen() {
   const boxRef = React.useRef(null);
   const me = ACCOUNTS[viewer];
   const isAuthor = viewer === "author";
-  const left = LIMIT - draft.length;
+  const left = REPLY_LIMIT - draft.length;
 
   const quiet = { color: brand.neutralColor };
   const label = "text-[11px] uppercase tracking-[0.14em]";
@@ -169,29 +180,49 @@ export default function Screen() {
     setLikes(data.likeCount);
   }
 
-  function submitReply(e) {
+  // AC-038: submit a plain-text reply within the limit and show it under the post with
+  // the replier's username and the time it was created. AC-039: an empty reply or one
+  // over the character limit is rejected, with a message telling the member what to
+  // correct, before anything is sent.
+  async function submitReply(e) {
     e.preventDefault();
     if (!me) return needAccount("reply");
     if (!draft.trim()) {
       setReplyError("Write something first. A reply cannot be empty.");
       return;
     }
-    if (draft.length > LIMIT) {
+    if (draft.length > REPLY_LIMIT) {
       setReplyError(
         "Your reply is " +
-          (draft.length - LIMIT) +
-          " characters over the 500 limit. Trim it and try again.",
+          (draft.length - REPLY_LIMIT) +
+          " characters over the " +
+          REPLY_LIMIT +
+          " limit. Trim it and try again.",
+      );
+      return;
+    }
+    setPosting(true);
+    const { data, error, response } = await api.POST("/posts/{post_id}/replies", {
+      params: { path: { post_id: POST.id } },
+      body: { text: draft.trim() },
+    });
+    setPosting(false);
+    if (error || !data) {
+      setReplyError(
+        response.status === 422
+          ? "A reply cannot be empty or over the " + REPLY_LIMIT + " character limit."
+          : "Something went wrong posting your reply. Try again.",
       );
       return;
     }
     setReplies(
       replies.concat([
         {
-          id: "r_" + (9200 + replies.length),
+          id: data.id,
           name: me.name,
-          username: me.username,
-          time: "12:06",
-          content: draft.trim(),
+          username: data.authorUsername,
+          time: formatPublishedAt(data.publishedAt),
+          content: data.text,
           fresh: true,
         },
       ]),
@@ -953,19 +984,20 @@ export default function Screen() {
                     }}
                   >
                     {left < 0
-                      ? Math.abs(left) + " characters over the 500 limit"
-                      : left + " of 500 characters left"}
+                      ? Math.abs(left) + " characters over the " + REPLY_LIMIT + " limit"
+                      : left + " of " + REPLY_LIMIT + " characters left"}
                   </span>
                   <Button
                     type="submit"
                     size="md"
+                    disabled={posting}
                     style={{
                       backgroundColor: brand.accentColor,
                       color: brand.backgroundColor,
                       borderRadius: brand.radius,
                     }}
                   >
-                    Post reply
+                    {posting ? "Posting…" : "Post reply"}
                   </Button>
                 </div>
                 {replyError ? (
