@@ -39,14 +39,14 @@ def _give_posts(db_session: Session, *, author_id: str, posts: list[dict]) -> No
     for offset, post in enumerate(posts):
         db_session.execute(
             text(
-                "INSERT INTO posts (id, user_id, text, published_at) "
-                "VALUES (:id, :user_id, :text, :published_at)"
+                "INSERT INTO posts (id, author_id, content, created_at) "
+                "VALUES (:id, :author_id, :content, :created_at)"
             ),
             {
                 "id": post["id"],
-                "user_id": author_id,
-                "text": post["text"],
-                "published_at": now - timedelta(minutes=len(posts) - offset),
+                "author_id": author_id,
+                "content": post["text"],
+                "created_at": now - timedelta(minutes=len(posts) - offset),
             },
         )
     db_session.flush()
